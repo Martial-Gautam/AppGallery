@@ -1,6 +1,6 @@
 {
-    "name": "apney_widgetbook",
-    "short_name": "apney_widgetbook",
+    "name": "AppGallery",
+    "short_name": "AppGallery",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
