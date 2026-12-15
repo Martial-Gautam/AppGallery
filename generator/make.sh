@@ -182,7 +182,7 @@ fi
 echo "switches on:" $(cat "$out/flags.txt")
 echo "pages: $(sed -e '$a\' "$out/paths.txt" | wc -l), $PARALLEL at a time"
 
-sizes=${SIZES:-"412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2"} base=${SIZES%% *}; base=${base:-412x915x1}
+sizes=${SIZES:-"412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2"}; base=${sizes%% *}
 run() { # run <folder> <state>, with VIEWS and THEME set
   local from=$SECONDS
   while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/paths.txt" |

@@ -264,7 +264,10 @@ def main(root, repo, out):
         reply = ask(f'{rules}\n\nRows that exist:\n{known(*rest)[:5000]}\n\nRouter code:\n' + '\n'.join(f'{p}:\n{c}' for p, c in code.items()) +
                     f'\n{maps}\n\nFor each route in {paths} give the address to open, with a working value for each parameter, and the '
                     'query its page reads, if any, as {"route": "/address"}.') if paths else {}
-        world['_params'] = {p: right_row(a, code[p], world) for p, a in addresses(paths, reply).items()}
+        given = world['_params'] = addresses(paths, reply)
+        for p in paths: # one the model left out is filled from the rows alone
+            a = given.get(p) or re.sub(r':\w+', ME, p)
+            if (b := right_row(a, code[p], world)) != a: given[p] = b
         if paths and not world['_params']: print('  no usable address in:', str(reply)[:300])
         print('  addresses', world['_params']); save()
     print(f'{ask.calls} calls, {ask.tokens} tokens')

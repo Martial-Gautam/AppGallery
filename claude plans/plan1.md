@@ -245,8 +245,8 @@ the plan changes before any more is built.
       and read the reply. Checked from example.com with a deliberately
       invalid token; the 401 reply was readable.
     - Not run: a browser with a real token, and a 50 MB file.
-  - **A: passed (2026-12-15), with Groq's Full data.** Code in `spike/`, run
-    with `spike/fixtures.sh` then `spike/run.sh`. Apney's own code is unchanged.
+  - **A: passed (2026-12-15), with Groq's Full data.** The spike's
+    code has since become `generator/` (step 2). Apney's own code is unchanged.
     - **34 of 41 pages (82%) open in every signed-in state.** The bar was 60%.
       `/welcome` and `/auth` open in the signed-out state.
     - "Opens" means: the right page, no red error box, not blank. Not compared
@@ -294,7 +294,7 @@ the plan changes before any more is built.
     swipe, arrow keys and a filmstrip, and a "Needs a hand" list.
   - Test gallery: the spike's own Apney pictures instead of the 153 goldens,
     since they have every state. 39 screens, 6 popups, 378 pictures, 31 MB.
-    `spike/variants.sh` renders them, `spike/pack.py` makes the zip.
+    `generator/make.sh` now renders them and makes the zip.
   - Checked in the app's built-in browser (Chromium) at phone and desktop
     width. All requests went to the page's own address; a request to another
     site was refused. Not checked: Safari, Firefox, a real phone.
@@ -303,3 +303,30 @@ the plan changes before any more is built.
     that flag Flutter asks Google for its drawing engine.
   - Left for later: opening the page itself with no internet, and names in
     non-Latin scripts, which show as boxes until a font for them is bundled.
+- [ ] 2 Generator and GitHub Action (built 2026-12-15, branch
+  `step-2-generator`). `action.yml` and `generator/`; the README shows how to
+  add it. **Still open: the check itself, a run in Actions on Apney.** It
+  needs the owner's OK to add a workflow to the private Apney repo.
+  - **Apney on this computer: 34 of its 41 pages open in every signed-in
+    state, the same as spike A.** The generator lists 48, since it finds the
+    settings sections by tapping: 41 of 48.
+    - `/edit-member/:id` now opens wherever there is a person to edit.
+    - 22 of 43 Full pages differ from Empty (spike A: 22 of 35). The rest are
+      mostly forms, menus, settings and link pages.
+    - 82 popups, from 38 of the 109 places in the code that open one. The
+      viewer's "Needs a hand" list names the rest by file and line.
+    - 1,049 pictures, 85 MB. About 12 minutes, 5 pages at a time. The last
+      figures come from a full run plus a redo of three pages.
+  - **A second app, Wardline (MIT, another developer's), on GitHub: 18 of 19
+    pages open in every signed-in state,** with no settings written for it;
+    the 19th is its sign-in page. 9 popups, 271 pictures, 6 and a half minutes.
+    `.github/workflows/try.yml` repeats this on every generator change.
+  - Safety: the app runs with no network, its own process space and a clean
+    environment, so it cannot read the LLM key or GitHub's token. Saving only
+    replaces an `appgallery` branch this tool made. Saving was tested against
+    a local stand-in for GitHub, not yet on GitHub itself.
+  - Needs: a Flutter app that uses go_router. Supabase is the only backend
+    whose data is made up; other backends get no sample data yet.
+  - The LLM is optional, and its answers vary from run to run, so every answer
+    is checked against the data and filled in by rule when missing. Groq's free
+    daily amount ran out during testing; it then moves to a smaller model.
