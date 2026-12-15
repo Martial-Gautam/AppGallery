@@ -1,0 +1,246 @@
+// Boots an app's real main() headless with the outside world faked. Nothing
+// here knows Apney; Supabase is the first backend adapter.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'world.dart';
+
+enum Mode { signedOut, empty, full, error, offline, loading }
+
+// ── Plugins: answer every channel, remember which were asked ──────────────
+class SpikeBinding extends AutomatedTestWidgetsFlutterBinding {
+  static final asked = <String>{};
+  @override
+  TestDefaultBinaryMessenger createBinaryMessenger() =>
+      TestDefaultBinaryMessenger(_CatchAll(super.createBinaryMessenger()));
+}
+
+class _CatchAll implements BinaryMessenger {
+  _CatchAll(this.inner);
+  final BinaryMessenger inner;
+
+  @override
+  Future<ByteData?> send(String channel, ByteData? message) async {
+    final reply = await inner.send(channel, message);
+    if (reply != null) return reply;
+    SpikeBinding.asked.add(channel);
+    if (channel.startsWith('dev.flutter.pigeon.')) {
+      return const StandardMessageCodec().encodeMessage(<Object?>[null]);
+    }
+    for (final codec in const <MethodCodec>[StandardMethodCodec(), JSONMethodCodec()]) {
+      try {
+        codec.decodeMethodCall(message);
+        return codec.encodeSuccessEnvelope(
+          channel.endsWith('/path_provider') ? Directory.systemTemp.createTempSync('gallery').path : null,
+        );
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  @override
+  void setMessageHandler(String channel, MessageHandler? handler) =>
+      inner.setMessageHandler(channel, handler);
+  @override
+  // ignore: deprecated_member_use
+  Future<void> handlePlatformMessage(String c, ByteData? d, PlatformMessageResponseCallback? cb) =>
+      // ignore: deprecated_member_use
+      inner.handlePlatformMessage(c, d, cb);
+}
+
+// ── Network: every request is answered here, none reaches the internet ────
+class FakeNet extends HttpOverrides {
+  FakeNet(this.mode, this.world);
+  final Mode mode;
+  final World world;
+  final log = <String>[];
+  final _seen = <String, int>{};
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => _Client(this);
+
+  /// Null means "never answers".
+  _Response? answer(String method, Uri uri, HttpHeaders headers, [String body = '']) {
+    final p = uri.path, q = uri.queryParameters;
+    log.add('$method $p?${Uri.decodeQueryComponent(uri.query)}');
+    if (p.startsWith('/auth/v1/user')) return _json(200, fakeUser);
+    if (p.startsWith('/auth/v1/token')) return _json(200, fakeSession);
+    if (p.startsWith('/auth/v1')) return _json(200, {});
+    if (mode == Mode.loading) return null;
+    if (mode == Mode.error) return _json(500, {'message': 'Server error', 'code': '500'});
+    final again = _seen.update('$method $uri', (n) => n + 1, ifAbsent: () => 1);
+    final full = mode == Mode.full && again <= 20;
+    if (p.startsWith('/storage/v1/object/sign')) {
+      // Many files at once (bucket only, a list of paths) or one.
+      if (p.split('/').length == 6 && body.contains('"paths"')) {
+        return _json(200, [
+          for (final f in (jsonDecode(body) as Map)['paths'] as List)
+            {'path': f, 'signedURL': '/object/sign/sample.png?token=x', 'error': null},
+        ]);
+      }
+      return _json(200, {'signedURL': '/object/sign/sample.png?token=x'});
+    }
+    if (p.startsWith('/storage/v1/') || p.contains(RegExp(r'\.(png|jpe?g|webp)$'))) {
+      return _Response(200, _png, 'image/png');
+    }
+    if (p.startsWith('/rest/v1/rpc/')) {
+      return _json(200, world.rpc(p.split('/').last, full: full));
+    }
+    if (p.startsWith('/rest/v1/')) {
+      final one = (headers.value('accept') ?? '').contains('vnd.pgrst.object');
+      if (method != 'GET') return _json(201, one ? {} : []);
+      final table = p.split('/').last;
+      // Empty still has the signed-in person's own profile row.
+      final self = q['id'] == 'eq.$me';
+      final rows = full
+          ? world.query(table, q)
+          : self ? world.query(table, q, onlyMine: true) : <Row>[];
+      if (!one) return _json(200, rows);
+      return rows.isEmpty
+          ? _json(406, {'code': 'PGRST116', 'message': 'no rows', 'details': '0 rows'})
+          : _json(200, rows.first);
+    }
+    return _json(200, {});
+  }
+}
+
+class _Client implements HttpClient {
+  _Client(this.net);
+  final FakeNet net;
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    if (net.mode == Mode.offline && !url.path.startsWith('/auth/v1')) {
+      net.log.add('$method ${url.path} (offline)');
+      throw const SocketException('Failed host lookup');
+    }
+    return _Request(net, method, url);
+  }
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) => openUrl('GET', url);
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) => openUrl('POST', url);
+  @override
+  void close({bool force = false}) {}
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+class _Request implements HttpClientRequest {
+  _Request(this.net, this.method, this.uri);
+  final FakeNet net;
+  @override
+  final String method;
+  @override
+  final Uri uri;
+  @override
+  final HttpHeaders headers = _Headers();
+  final _body = BytesBuilder();
+  final _done = Completer<HttpClientResponse>();
+  @override
+  void add(List<int> data) => _body.add(data);
+  @override
+  Future addStream(Stream<List<int>> s) => s.forEach(_body.add);
+  @override
+  void write(Object? o) {}
+  @override
+  Future<HttpClientResponse> close() {
+    final r = net.answer(method, uri, headers, utf8.decode(_body.takeBytes(), allowMalformed: true));
+    if (r != null && !_done.isCompleted) _done.complete(r);
+    return _done.future;
+  }
+  @override
+  Future<HttpClientResponse> get done => _done.future;
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+class _Headers implements HttpHeaders {
+  final map = <String, List<String>>{};
+  @override
+  void set(String n, Object v, {bool preserveHeaderCase = false}) => map[n.toLowerCase()] = ['$v'];
+  @override
+  void add(String n, Object v, {bool preserveHeaderCase = false}) => (map[n.toLowerCase()] ??= []).add('$v');
+  @override
+  String? value(String n) => map[n.toLowerCase()]?.join(',');
+  @override
+  List<String>? operator [](String n) => map[n.toLowerCase()];
+  @override
+  void forEach(void Function(String, List<String>) f) => map.forEach(f);
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+class _Response extends Stream<List<int>> implements HttpClientResponse {
+  _Response(this.statusCode, this.bytes, String type) {
+    headers.set('content-type', type);
+  }
+  @override
+  final int statusCode;
+  final List<int> bytes;
+  @override
+  final HttpHeaders headers = _Headers();
+  @override
+  int get contentLength => bytes.length;
+  @override
+  String get reasonPhrase => statusCode < 400 ? 'OK' : 'Error';
+  @override
+  bool get isRedirect => false;
+  @override
+  bool get persistentConnection => false;
+  @override
+  List<RedirectInfo> get redirects => const [];
+  @override
+  HttpClientResponseCompressionState get compressionState =>
+      HttpClientResponseCompressionState.notCompressed;
+  @override
+  StreamSubscription<List<int>> listen(void Function(List<int>)? onData,
+          {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      Stream.value(bytes).listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+_Response _json(int code, Object? body) =>
+    _Response(code, utf8.encode(jsonEncode(body)), 'application/json; charset=utf-8');
+
+final Uint8List _png = File('test/spike/sample.png').readAsBytesSync();
+
+// ── A signed-in person nobody has to be ───────────────────────────────────
+final _exp = DateTime(2099).millisecondsSinceEpoch ~/ 1000;
+String _b64(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+const fakeUser = {
+  'id': me, 'aud': 'authenticated', 'role': 'authenticated',
+  'email': 'sample@example.com', 'phone': '',
+  'app_metadata': {'provider': 'email'},
+  'user_metadata': {'full_name': 'Aarav Sharma'},
+  'created_at': '2026-01-01T00:00:00Z',
+};
+final fakeSession = {
+  'access_token': '${_b64({'alg': 'HS256', 'typ': 'JWT'})}.${_b64({'sub': me, 'exp': _exp, 'role': 'authenticated', 'aud': 'authenticated'})}.c3Bpa2U',
+  'token_type': 'bearer', 'expires_in': 3600, 'expires_at': _exp,
+  'refresh_token': 'sample', 'user': fakeUser,
+};
+
+// ── Fonts: the app's own, plus Roboto for text that names none ────────────
+Future<void> loadFonts(List<String> roboto) async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+  for (final f in manifest.cast<Map<String, dynamic>>()) {
+    final loader = FontLoader(f['family'] as String);
+    for (final a in (f['fonts'] as List).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(a['asset'] as String));
+    }
+    await loader.load();
+  }
+  for (final family in ['Roboto', 'FlutterTest', 'Ahem']) {
+    final loader = FontLoader(family);
+    for (final p in roboto) {
+      loader.addFont(Future.value(File(p).readAsBytesSync().buffer.asByteData()));
+    }
+    await loader.load();
+  }
+}
