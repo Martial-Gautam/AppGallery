@@ -1,1 +1,5 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  # Compiled inside the developer's app, with its packages, and not here.
+  exclude: [generator/**]

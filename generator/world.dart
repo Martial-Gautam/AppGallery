@@ -10,7 +10,7 @@ String fakeId(int n) => 'aaaaaaaa-0000-4000-8000-${n.toString().padLeft(12, '0')
 
 const _reserved = {'select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'or', 'and'};
 const _mine = {'user_id', 'owner_id', 'author_id', 'created_by', 'sender_id', 'host_id', 'target_user_id'};
-const _names = ['Aarav Sharma', 'Priya Sharma', 'Kabir Mehta', 'Meera Iyer'];
+const _names = ['Alex Morgan', 'Priya Nair', 'Kenji Sato', 'Maria Silva'];
 
 typedef Row = Map<String, Object?>;
 
@@ -29,12 +29,13 @@ class World {
       for (final e in q.entries)
         if (!_reserved.contains(e.key) && !e.key.contains('.')) e.key: e.value,
     };
+    final key = schema.keys[table] ?? 'id';
     final rows = saved[table] as List?;
-    if (rows != null && !onlyMine) {
+    if (rows != null) {
       return [
         for (final (i, r) in rows.indexed)
-          if (filters.entries.every((f) => _passes((r as Map)[f.key], f.value)))
-            _project(table, cols, Row.from(r as Map), i),
+          if ((!onlyMine || (r as Map)[key] == me) && filters.entries.every((f) => _passes((r as Map)[f.key], f.value)))
+            _project(table, cols, Row.from(r as Map), i, written: true),
       ].take(limit).toList();
     }
     final one = filters['id']?.startsWith('eq.') ?? false;
@@ -46,7 +47,22 @@ class World {
           for (final f in filters.entries)
             if (_literal(f.value, i) case (final v,)) f.key: v,
         }, i),
-    ].take(limit).toList();
+    ].where((r) => !onlyMine || (r[key] ?? me) == me).take(limit).toList();
+  }
+
+  /// The address to open for a route: a saved one, or its first row's id.
+  String address(String route) {
+    final given = (saved['params'] as Map?)?[route];
+    if (given is String && given.startsWith('/')) return given;
+    final parts = route.split('/');
+    for (final (i, p) in parts.indexed) {
+      if (!p.startsWith(':')) continue;
+      final table = i == 0 ? '' : parts[i - 1].replaceAll('-', '_');
+      final key = schema.keys[table] ?? 'id';
+      final first = query(table, const {}).firstOrNull;
+      parts[i] = '${first == null ? fakeId(2) : first[key]}';
+    }
+    return parts.join('/');
   }
 
   Object? rpc(String name, {required bool full}) {
@@ -66,6 +82,7 @@ class World {
         ];
       case 'scalar':
         final t = '$what';
+        if (schema.tables.containsKey(t)) return answers ? query(t, const {}).firstOrNull : null;
         if (t.startsWith('bool')) return answers;
         if (t.startsWith(RegExp('int|bigint|smallint|numeric'))) return answers ? 3 : 0;
         if (t == 'text') return answers ? 'Sample' : '';
@@ -76,31 +93,45 @@ class World {
     return <Row>[];
   }
 
-  Row _project(String table, List<String> cols, Row r, int i) {
+  /// The asked-for columns of a row. In a [written] row, text and links that
+  /// were left out were left out on purpose.
+  Row _project(String table, List<String> cols, Row r, int i, {bool written = false}) {
+    Object? get(String c) {
+      if (r.containsKey(c)) return r[c];
+      final t = schema.tables[table]?[c] ?? '';
+      final optional = written && !(schema.required[table]?.contains(c) ?? false);
+      return optional && (t.startsWith('uuid') || t.startsWith('text')) ? null : value(table, c, i);
+    }
+
     final known = schema.tables[table] ?? const <String, String>{};
     final out = Row();
     for (final raw in cols) {
       if (raw == '*') {
         for (final c in {...known.keys, ...r.keys}) {
-          out[c] = r.containsKey(c) ? r[c] : value(table, c, i);
+          out[c] = get(c);
         }
         continue;
       }
       final embed = RegExp(r'^(?:(\w+):)?(\w+)(?:!\w+)*\(([\s\S]*)\)$').firstMatch(raw);
       if (embed != null) {
         final rel = embed.group(2)!;
-        final many = schema.tables[rel]?.containsKey('${_one(table)}_id') ?? false;
+        // The child's column that points here, or ours that points at it.
+        String? link(String from, String to) =>
+            schema.refs.entries.where((e) => e.key.startsWith('$from.') && e.value == to).firstOrNull?.key.split('.').last ??
+            ((schema.tables[from]?.containsKey('${_one(to)}_id') ?? false) ? '${_one(to)}_id' : null);
+        final theirs = link(rel, table), ours = link(table, rel);
+        final many = theirs != null;
         final child = query(rel, {
           'select': embed.group(3)!,
-          if (many) '${_one(table)}_id': 'eq.${r['id']}',
-          if (!many && r['${_one(rel)}_id'] != null) 'id': 'eq.${r['${_one(rel)}_id']}',
+          if (many) theirs: 'eq.${r[schema.keys[table] ?? 'id']}',
+          if (!many && r[ours] != null) schema.keys[rel] ?? 'id': 'eq.${r[ours]}',
         });
         out[embed.group(1) ?? rel] = many ? child : child.firstOrNull;
         continue;
       }
       final parts = raw.split('::').first.replaceAll('"', '').split(':');
       final c = parts.last.split('->').first;
-      out[parts.first] = r.containsKey(c) ? r[c] : value(table, c, i);
+      out[parts.first] = get(c);
     }
     return out;
   }
@@ -110,11 +141,22 @@ class World {
     final must = type != null || (schema.required[table]?.contains(c) ?? false);
     final allowed = schema.allowed['$table.$c'];
     if (allowed != null && allowed.isNotEmpty) {
+      // The account sees everything it can, so no page turns it away.
+      final top = table == schema.account && i == 0 ? allowed.where((v) => RegExp('admin|owner').hasMatch(v)) : const <String>[];
+      if (top.isNotEmpty) return top.first;
       final good = allowed.where((v) => !RegExp(
           'cancel|reject|declin|delet|remov|block|expire|archiv|fail|ended|missed').hasMatch(v)).toList();
       return (good.isEmpty ? allowed : good)[i % (good.isEmpty ? allowed : good).length];
     }
     if (t.endsWith('[]')) return <Object?>[];
+    final target = schema.refs['$table.$c'];
+    if (c == schema.keys[table] && table == schema.account || schema.isPerson(table, c) && (must || i == 0)) {
+      return i == 0 ? me : fakeId(i + 1);
+    }
+    if (target != null && target != table && !(schema.tables[target]?[schema.keys[target]] ?? 'uuid').startsWith('uuid')) {
+      return value(target, schema.keys[target]!, i);
+    }
+    if (c == schema.keys[table] && t == 'text') return '${_one(table)}-${i + 1}';
     if (t.startsWith('json')) {
       return schema.jsonLists.contains('$table.$c') ? <Object?>[] : <String, Object?>{};
     }
@@ -140,11 +182,13 @@ class World {
       return c.startsWith('lat') ? 26.9 : RegExp('^(lng|lon)').hasMatch(c) ? 75.8 : 1.5;
     }
     if (RegExp('url|path|photo|image|avatar|thumb|cover').hasMatch(c)) return c.contains('url') ? 'https://sample.invalid/$i.png' : 'sample/$i.png';
+    if (c == 'first_name') return _names[i % 4].split(' ').first;
+    if (c == 'last_name') return _names[i % 4].split(' ').last;
     if (c == 'gender') return i.isEven ? 'male' : 'female';
     if (c.contains('name')) return _names[i % 4];
-    if (c.contains('phone')) return '+9198765432$i$i';
+    if (c.contains('phone')) return '+1555010$i$i';
     if (c.contains('email')) return 'person$i@example.com';
-    if (RegExp('title|subject').hasMatch(c)) return ["Sunday lunch at Dadi's", 'Diwali plans', 'New baby photos'][i % 3];
+    if (RegExp('title|subject').hasMatch(c)) return ['Weekend plans', 'Team lunch', 'New photos'][i % 3];
     if (RegExp('body|content|text|message|caption|note|description|bio').hasMatch(c)) return 'Sample message ${i + 1} for the gallery.';
     return must ? 'Sample ${c.replaceAll('_', ' ')}' : null;
   }
@@ -186,10 +230,16 @@ bool _passes(Object? v, String f) {
   };
 }
 
-/// Self-check: dart run spike/world.dart
+/// Self-check: dart generator/world.dart
 void main() {
   final s = Schema()
     ..tables['posts'] = {'id': 'uuid', 'parent_id': 'uuid', 'status': 'text', 'cancelled_at': 'timestamptz'}
+    ..tables['profiles'] = {'id': 'uuid', 'role': 'text'}
+    ..tables['places'] = {'code': 'text'}
+    ..tables['posts']!.addAll({'place': 'text', 'by': 'uuid'})
+    ..keys.addAll({'posts': 'id', 'profiles': 'id', 'places': 'code'})
+    ..refs.addAll({'posts.place': 'places', 'posts.by': 'profiles'})
+    ..allowed['profiles.role'] = ['guest', 'admin']
     ..allowed['posts.status'] = ['cancelled', 'live'];
   final rows = World(s).query('posts', const {});
   void check(bool ok, String why) => ok ? null : throw StateError(why);
@@ -199,5 +249,9 @@ void main() {
   check(rows.every((r) => r['parent_id'] != r['id']), 'no self-links');
   check(World(s).query('posts', {'id': 'eq.x'}).single['id'] == 'x', 'eq filter');
   check(_passes('b', 'in.("a","b")') && !_passes(null, 'not.is.null'), 'filters');
+  check(rows.first['place'] == 'place-1' && rows.first['by'] == me, 'links by reference');
+  check(World(s).query('profiles', const {}, onlyMine: true).single['role'] == 'admin', 'own row only');
+  check(World(s).query('profiles', const {'id': 'eq.x'}, onlyMine: true).isEmpty, 'not someone else');
+  check(World(s).address('/posts/:id') == '/posts/${fakeId(2)}', 'address');
   print('world ok');
 }

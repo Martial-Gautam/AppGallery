@@ -1,0 +1,89 @@
+name: AppGallery
+description: Pictures of every screen of a Flutter app, in every state and size. Runs on your own GitHub; nothing is sent to us.
+
+inputs:
+  app-dir:
+    description: The folder with the app's pubspec.yaml.
+    default: .
+  entry:
+    description: The file with main().
+    default: lib/main.dart
+  flutter-version:
+    description: Left empty, it is the version your .fvmrc or other workflows use, or the newest stable one.
+    default: ""
+  llm-key:
+    description: A Groq key, kept as a secret, to fill the screens with realistic made-up data. Without it the data is plain.
+    default: ""
+  about:
+    description: A sentence or two about what the made-up data should look like.
+    default: ""
+  defines:
+    description: Values the app needs at build time, one NAME=value a line. Use made-up ones; the app never reaches the internet here.
+    default: ""
+  prefs:
+    description: What the app would have saved in SharedPreferences, as JSON.
+    default: "{}"
+  light-prefs:
+    description: The same for the light theme, when the app has its own theme setting and ignores the phone's.
+    default: ""
+  sizes:
+    description: Sizes for the Full state, as width x height x text size. The first one is used for every state.
+    default: 412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2
+  publish:
+    description: 'Save the gallery on this repo''s "appgallery" branch. Needs "contents: write".'
+    default: "true"
+
+outputs:
+  gallery:
+    description: The path of gallery.zip.
+    value: ${{ steps.make.outputs.gallery }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Flutter
+      shell: bash
+      working-directory: ${{ inputs.app-dir }}
+      env:
+        VERSION: ${{ inputs.flutter-version }}
+      run: |
+        # Emoji and other scripts need fonts; apps with a local database need SQLite.
+        sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji libsqlite3-dev pngquant >/dev/null 2>&1 || echo "::warning::some fonts could not be installed"
+        command -v flutter >/dev/null && [ -z "$VERSION" ] && exit 0
+        root=$(git rev-parse --show-toplevel)
+        number='[0-9]+\.[0-9]+\.[0-9]+'
+        [ -n "$VERSION" ] || VERSION=$(cat .fvmrc "$root/.fvmrc" 2>/dev/null | grep -oE "$number" | head -1 || true)
+        [ -n "$VERSION" ] || VERSION=$(grep -rhiE 'flutter.version: ' "$root/.github/workflows" | grep -oE "$number" | sort -V | tail -1 || true)
+        echo "Flutter ${VERSION:-stable}"
+        git clone -q --depth 1 -b "${VERSION:-stable}" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
+
+    - name: Make the pictures
+      id: make
+      shell: bash
+      working-directory: ${{ inputs.app-dir }}
+      env:
+        ENTRY: ${{ inputs.entry }}
+        LLM_KEY: ${{ inputs.llm-key }}
+        ABOUT: ${{ inputs.about }}
+        DEFINES: ${{ inputs.defines }}
+        PREFS: ${{ inputs.prefs }}
+        LIGHT_PREFS: ${{ inputs.light-prefs }}
+        SIZES: ${{ inputs.sizes }}
+        PUBLISH: ${{ inputs.publish }}
+      run: |
+        out=$RUNNER_TEMP/appgallery; mkdir -p "$out"
+        # The made-up data of the last run, so pictures stay the same.
+        if [ "$PUBLISH" = true ] && git fetch -q --depth 1 origin appgallery 2>/dev/null; then
+          git show FETCH_HEAD:fixtures.json >"$out/fixtures.json" 2>/dev/null || rm -f "$out/fixtures.json"
+        fi
+        "$GITHUB_ACTION_PATH/generator/make.sh" . "$out" | tee "$out/summary.txt"
+        echo "gallery=$out/gallery.zip" >>"$GITHUB_OUTPUT"
+        { echo '```'; tail -n 60 "$out/summary.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+
+    - name: Save it on the appgallery branch
+      if: inputs.publish == 'true'
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+      run: '"$GITHUB_ACTION_PATH/generator/publish.sh" "$RUNNER_TEMP/appgallery"'

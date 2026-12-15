@@ -1,5 +1,5 @@
-// Boots an app's real main() headless with the outside world faked. Nothing
-// here knows Apney; Supabase is the first backend adapter.
+// Boots an app's real main() headless with the outside world faked. Supabase
+// is the first backend adapter.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -13,7 +13,7 @@ import 'world.dart';
 enum Mode { signedOut, empty, full, error, offline, loading }
 
 // ── Plugins: answer every channel, remember which were asked ──────────────
-class SpikeBinding extends AutomatedTestWidgetsFlutterBinding {
+class GalleryBinding extends AutomatedTestWidgetsFlutterBinding {
   static final asked = <String>{};
   @override
   TestDefaultBinaryMessenger createBinaryMessenger() =>
@@ -28,7 +28,7 @@ class _CatchAll implements BinaryMessenger {
   Future<ByteData?> send(String channel, ByteData? message) async {
     final reply = await inner.send(channel, message);
     if (reply != null) return reply;
-    SpikeBinding.asked.add(channel);
+    GalleryBinding.asked.add(channel);
     if (channel.startsWith('dev.flutter.pigeon.')) {
       return const StandardMessageCodec().encodeMessage(<Object?>[null]);
     }
@@ -68,8 +68,8 @@ class FakeNet extends HttpOverrides {
   _Response? answer(String method, Uri uri, HttpHeaders headers, [String body = '']) {
     final p = uri.path, q = uri.queryParameters;
     log.add('$method $p?${Uri.decodeQueryComponent(uri.query)}');
-    if (p.startsWith('/auth/v1/user')) return _json(200, fakeUser);
-    if (p.startsWith('/auth/v1/token')) return _json(200, fakeSession);
+    if (p.startsWith('/auth/v1/user')) return _json(200, world.user);
+    if (p.startsWith('/auth/v1/token')) return _json(200, world.session);
     if (p.startsWith('/auth/v1')) return _json(200, {});
     if (mode == Mode.loading) return null;
     if (mode == Mode.error) return _json(500, {'message': 'Server error', 'code': '500'});
@@ -96,7 +96,7 @@ class FakeNet extends HttpOverrides {
       if (method != 'GET') return _json(201, one ? {} : []);
       final table = p.split('/').last;
       // Empty still has the signed-in person's own profile row.
-      final self = q['id'] == 'eq.$me';
+      final self = table == world.schema.account || q['id'] == 'eq.$me';
       final rows = full
           ? world.query(table, q)
           : self ? world.query(table, q, onlyMine: true) : <Row>[];
@@ -107,6 +107,16 @@ class FakeNet extends HttpOverrides {
     }
     return _json(200, {});
   }
+}
+
+/// Anything that skips HTTP and opens a connection of its own finds none.
+base class NoSockets extends IOOverrides {
+  @override
+  Future<Socket> socketConnect(host, int port, {sourceAddress, int sourcePort = 0, Duration? timeout}) =>
+      throw const SocketException('Failed host lookup');
+  @override
+  Future<ConnectionTask<Socket>> socketStartConnect(host, int port, {sourceAddress, int sourcePort = 0}) =>
+      throw const SocketException('Failed host lookup');
 }
 
 class _Client implements HttpClient {
@@ -208,23 +218,26 @@ class _Response extends Stream<List<int>> implements HttpClientResponse {
 _Response _json(int code, Object? body) =>
     _Response(code, utf8.encode(jsonEncode(body)), 'application/json; charset=utf-8');
 
-final Uint8List _png = File('test/spike/sample.png').readAsBytesSync();
+final Uint8List _png = File('test/appgallery/sample.png').readAsBytesSync();
 
 // ── A signed-in person nobody has to be ───────────────────────────────────
 final _exp = DateTime(2099).millisecondsSinceEpoch ~/ 1000;
 String _b64(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
-const fakeUser = {
-  'id': me, 'aud': 'authenticated', 'role': 'authenticated',
-  'email': 'sample@example.com', 'phone': '',
-  'app_metadata': {'provider': 'email'},
-  'user_metadata': {'full_name': 'Aarav Sharma'},
-  'created_at': '2026-01-01T00:00:00Z',
-};
-final fakeSession = {
-  'access_token': '${_b64({'alg': 'HS256', 'typ': 'JWT'})}.${_b64({'sub': me, 'exp': _exp, 'role': 'authenticated', 'aud': 'authenticated'})}.c3Bpa2U',
-  'token_type': 'bearer', 'expires_in': 3600, 'expires_at': _exp,
-  'refresh_token': 'sample', 'user': fakeUser,
-};
+extension Account on World {
+  Map get _who => saved['account'] as Map? ?? const {};
+  Map<String, Object?> get user => {
+    'id': me, 'aud': 'authenticated', 'role': 'authenticated',
+    'email': _who['email'] ?? 'alex@example.com', 'phone': '',
+    'app_metadata': {'provider': 'email'},
+    'user_metadata': {'full_name': _who['name'] ?? 'Alex Morgan'},
+    'created_at': '2026-01-01T00:00:00Z',
+  };
+  Map<String, Object?> get session => {
+    'access_token': '${_b64({'alg': 'HS256', 'typ': 'JWT'})}.${_b64({'sub': me, 'exp': _exp, 'role': 'authenticated', 'aud': 'authenticated'})}.c3Bpa2U',
+    'token_type': 'bearer', 'expires_in': 3600, 'expires_at': _exp,
+    'refresh_token': 'sample', 'user': user,
+  };
+}
 
 // ── Fonts: the app's own, plus Roboto for text that names none ────────────
 Future<void> loadFonts(List<String> roboto) async {

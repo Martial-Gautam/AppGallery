@@ -1,0 +1,45 @@
+# Runs the Action on an open-source Flutter app (MIT licence) that was not
+# written with it in mind, so a change that only works on one app shows.
+name: Try on another app
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [action.yml, "generator/**", .github/workflows/try.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wardline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: appgallery, persist-credentials: false }
+      - name: Self-checks
+        working-directory: appgallery/generator
+        run: python3 make_fixtures.py && python3 pack.py && python3 sections.py
+      - uses: actions/checkout@v7
+        with:
+          repository: NikodemJachec99/Wardline
+          ref: cb9f00c5416a2b7feb8543fe4dabed97a9ab2d01
+          path: app
+          persist-credentials: false
+      - id: gallery
+        uses: ./appgallery
+        with: { app-dir: app/app, publish: "false" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gallery
+          path: |
+            ${{ runner.temp }}/appgallery/gallery.zip
+            ${{ runner.temp }}/appgallery/*.log
+            ${{ runner.temp }}/appgallery/*/*.log
+            ${{ runner.temp }}/appgallery/*/*.json
+          retention-days: 7
