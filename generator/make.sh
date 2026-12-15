@@ -45,8 +45,13 @@ export ALONE
 up() { local d=$PWD; until [ -e "$d/$1" ] || [ "$d" = / ]; do d=$(dirname "$d"); done; echo "$d/$1"; }
 export PACKAGES; PACKAGES=$(up .dart_tool/package_config.json); lock=$(up pubspec.lock)
 
-t=test/_appgallery; rm -rf "$t"; mkdir -p "$t"; trap 'rm -rf "$t"' EXIT
-cp "$here"/{harness,world,schema}.dart "$here/sample.png" "$t/"
+t=test/_appgallery; rm -rf "$t"; mkdir -p "$t"; trap 'clean; rm -rf "$t"' EXIT
+cp "$here"/{harness,world,schema,sample}.dart "$here/sample.png" "$t/"
+# The lines openers.py adds to this copy of the app go again at the end.
+clean() {
+  grep -rlZ '^// Added by AppGallery to this copy' lib | xargs -0 -r perl -0777 -pi -e 's|\n// Added by AppGallery to this copy\..*||s'
+  echo "import 'sample.dart'; final openers = <String, Opener>{};" >"$t/openers.dart"
+}; clean
 case $ENTRY in lib/*) main=package:$APP/${ENTRY#lib/};; *) main=../../$ENTRY;; esac
 python3 -c 'import sys; print(open(sys.argv[1]).read().replace("package:APP_PACKAGE/APP_ENTRY", sys.argv[2]))' "$here/gallery_test.dart" "$main" >"$t/gallery_test.dart"
 has() { grep -q "\"name\": *\"$1\"" "$PACKAGES"; }
@@ -117,7 +122,7 @@ while IFS= read -r d; do [ -z "${d// }" ] || defines+=("--dart-define=$d"); done
 export SESSIONS; SESSIONS=$( { echo sample; grep -rhoE 'https://[a-z0-9-]+\.supabase\.co' lib | sed 's|https://||; s|\..*||'; printf '%s\n' "${DEFINES:-}" | grep -oE 'https?://[A-Za-z0-9-]+' | sed 's|.*//||'; } | sort -u | sed 's/.*/sb-&-auth-token/' | tr '\n' ' ')
 
 # Anything the app saves goes to a folder of its own, not the person's home.
-export HOME_FOR_APP; HOME_FOR_APP=$(mktemp -d); trap 'rm -rf "$t" "$HOME_FOR_APP"' EXIT
+export HOME_FOR_APP; HOME_FOR_APP=$(mktemp -d); trap 'clean; rm -rf "$t" "$HOME_FOR_APP"' EXIT
 page() { # page <state> <route> <name> <seconds>
   local h; h=$(mktemp -d -p "$HOME_FOR_APP")
   # Only what is named here reaches the app, so no keys or tokens do.
@@ -185,9 +190,9 @@ echo "pages: $(sed -e '$a\' "$out/paths.txt" | wc -l), $PARALLEL at a time"
 sizes=${SIZES:-"412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2"}; base=${sizes%% *}
 run() { # run <folder> <state>, with VIEWS and THEME set
   local from=$SECONDS
-  while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/paths.txt" |
+  while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/${LIST:-paths.txt}" |
     SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -0 -P "$PARALLEL" -n 3 bash -c 'visit "$0" "$1" "$2"'
-  echo "$1: $((SECONDS - from)) s"
+  echo "$1${LIST:+, straight from the code}: $((SECONDS - from)) s"
 }
 if [ -n "$key" ] && [ -n "$MIGRATIONS" ]; then
   # One quick look to learn which data the app asks for, then make that data.
@@ -201,7 +206,20 @@ VIEWS=$sizes run full full
 # for each section the taps led to.
 if python3 "$here/sections.py" "$out"; then VIEWS=$sizes run full full; fi
 for s in signedOut empty error offline loading; do VIEWS=$base run $s $s; done
+# What tapping could not reach is opened straight from the app's own code.
+rm -f "$out"/full*/_[0-9]* "$out"/openers*.txt; ready=
+if python3 "$here/openers.py" "$PWD" "$out" && [ -s "$out/openers.txt" ]; then
+  for _ in 1 2 3 4 5 6 7 8; do
+    build $(cat "$out/flags.txt") && ready=yes && break
+    cp "$out/build.log" "$out/openers.log"
+    python3 "$here/openers.py" "$PWD" "$out" "$out/build.log" || break
+  done
+fi
+# Without them the gallery is what tapping found.
+[ "$ready" ] || { clean; rm -f "$out/openers.txt"; build $(cat "$out/flags.txt"); }
+[ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$sizes run full full
 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
+[ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 # Fewer colours, same look: about a third of the size.
 command -v pngquant >/dev/null && find "$out" -name '*.png' -print0 | xargs -0 -P "$PARALLEL" -n 20 pngquant --ext .png --force --skip-if-larger --quality 75-100 2>/dev/null
 python3 "$here/score.py" "$out"

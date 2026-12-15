@@ -13,8 +13,8 @@ def verdict(r, skip=()):
     return 'errors' if set(s['errors']) - set(skip) else 'ok'
 # An error on more than half of a state's pages belongs to the app, not to each page.
 def shared(m):
-    rs = [json.loads(f.read_text()) for f in (out / m).glob('*.json')]
-    n = collections.Counter(e for r in rs if 'shots' in r for e in set(r['shots'][0]['errors']))
+    rs = [json.loads(f.read_text()) for f in (out / m).glob('*.json') if not f.name.startswith('_')]
+    n = collections.Counter(e for r in rs if r.get('shots') for e in set(r['shots'][0]['errors']))
     return {e for e, k in n.items() if k > len(rs) / 2}
 v = {}
 for m in modes:

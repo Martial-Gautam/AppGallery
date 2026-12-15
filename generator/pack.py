@@ -42,6 +42,9 @@ def main(out, app):
     runs = [(m + t, m, t) for t in ('', '_light') for m in NAMES if (out / (m + t)).is_dir()]
     runs.sort(key=lambda r: (r[2] != '', list(NAMES).index(r[1])))
     data = {(run, p): json.loads(f.read_text()) for run, _, _ in runs for p in paths if (f := out / run / f'{slug(p)}.json').exists()}
+    # Popups and screens that were opened straight from the code.
+    direct = [p for p in ((out / 'openers.txt').read_text().split() if (out / 'openers.txt').exists() else [])]
+    data |= {(run, p): r for run, _, _ in runs for f in (out / run).glob('_*.json') if (r := json.loads(f.read_text())).get('path') in direct for p in [r['path']]}
     digest = lambda run, s: hashlib.sha1((out / run / s['file']).read_bytes()).digest()
 
     # An app that looks the same in light and dark has one theme: name it by its brightness.
@@ -61,7 +64,7 @@ def main(out, app):
 
     pages, popups, help_, files, places, same_as = [], {}, [], {}, set(), {}
     filled = set() # (popup, run) that already has its pictures
-    for p in paths:
+    for p in paths + direct:
         shots, bad = [], {}
         for run, mode, t in runs:
             r = data.get((run, p))
@@ -72,11 +75,18 @@ def main(out, app):
                     if s['errorWidgets']: continue
                     name = f"shots/{run}/{s['file']}"; files[name] = out / run / s['file']
                     yield dict(state=NAMES[mode], width=w, height=h, theme=themes[t], textScale=text, locale='en', file=name)
-            why = problem(r)
-            if why and not t and not (mode == 'signedOut' and r.get('landed') == door): bad.setdefault(why, []).append(NAMES[mode])
+            why = 'failed' in r or None if p in direct else problem(r)
+            if why and p not in direct and not t and not (mode == 'signedOut' and r.get('landed') == door): bad.setdefault(why, []).append(NAMES[mode])
             if why: continue
-            shots += take(r['shots'])
+            shots += take(r.get('shots', []))
             for pop in r['popups']:
+                if p in direct:
+                    if pop['shots'][0]['colors'] <= 3 and not ''.join(pop['texts']).strip() or pop['shots'][0]['errorWidgets']: continue
+                    # A screen shown on its own only fills a gap.
+                    if p.split('.')[1:] == p.split('.')[2:] * 2 and any(o['name'] == pop['name'] and k[0] != p for k, o in popups.items()): continue
+                    # What tapping found from there counts when it is new, and a whole screen.
+                    if pop['id'] != 'direct' and (p, pop['id']) not in popups and (
+                        pop['page'] and not re.search('(Screen|Page|Viewer)$', pop['name'] or '') or set(pop['places'][:1]) <= places): continue
                 places |= set(pop['places'])
                 # The same sheet opened from two pages is shown once.
                 key = same_as.setdefault(json.dumps([pop['name'], pop['places'][:8]]), (p, pop['id']))
@@ -95,7 +105,7 @@ def main(out, app):
     pops, used = [], collections.Counter()
     for (p, i), s in popups.items():
         if not s['shots']: continue
-        name = words(s['name']) if s['name'] else f"{title(p)}: {label}" if (label := re.sub(r'\bicon \S+', '', s['tap']).strip()[:40]) else f'{title(p)} popup'
+        name = words(s['name']) if s['name'] else f"{words(p.split('.')[1]) if p in direct else title(p)}: {label}" if (label := re.sub(r'\bicon \S+', '', s['tap']).strip()[:40]) else words(p.split('.')[-1]) if p in direct else f'{title(p)} popup'
         used[name] += 1
         pops.append(dict(id=f'{slug(p)}__{i}', title=name + (f' {used[name]}' if used[name] > 1 else ''), route=p,
                          group='Pages without a route' if s['page'] else 'Popups', shots=s['shots']))
@@ -106,7 +116,7 @@ def main(out, app):
     for f, spans in sites.items():
         closed = [a for a, b in spans if not any(a <= n <= b for n in lines[f])]
         opened += len(spans) - len(closed)
-        if closed: help_.append(dict(screen=f"Popups in {f.removeprefix('lib/')}", reason=f"did not open by tapping: line{'s' if len(closed) > 1 else ''} {', '.join(map(str, closed))}"))
+        if closed: help_.append(dict(screen=f"Popups in {f.removeprefix('lib/')}", reason=f"did not open: line{'s' if len(closed) > 1 else ''} {', '.join(map(str, closed))}"))
     total = sum(map(len, sites.values()))
 
     assert len({s['id'] for s in pages + pops}) == len(pages + pops)

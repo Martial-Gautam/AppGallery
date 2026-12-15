@@ -98,8 +98,15 @@ class FakeNet extends HttpOverrides {
     }
     if (p.startsWith('/rest/v1/')) {
       final one = (headers.value('accept') ?? '').contains('vnd.pgrst.object');
-      if (method != 'GET') return _json(201, one ? {} : []);
       final table = p.split('/').last;
+      if (method != 'GET') {
+        // Asked to send back what was saved: a row with the new values in it.
+        if (!(headers.value('prefer') ?? '').contains('return=representation')) return _json(201, one ? {} : []);
+        final sent = body.isEmpty ? const {} : jsonDecode(body);
+        final row = world.query(table, method == 'POST' ? const {} : q).firstOrNull;
+        final saved = [for (final s in sent is List ? sent : [sent]) {...?row, ...(s as Map).cast<String, dynamic>()}];
+        return _json(201, one ? saved.firstOrNull ?? {} : saved);
+      }
       // Empty still has the signed-in person's own profile row.
       final self = table == world.schema.account || q['id'] == 'eq.$me';
       final rows = full

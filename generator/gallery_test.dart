@@ -8,12 +8,16 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:APP_PACKAGE/APP_ENTRY' as app;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'harness.dart';
+import 'openers.dart';
+import 'sample.dart';
 import 'schema.dart';
 import 'phone.dart';
 import 'world.dart';
@@ -48,6 +52,14 @@ String _join(String a, String b) {
 
 void main() {
   GalleryBinding();
+  // Which line of the app opened a sheet or dialog, even one drawn by Flutter.
+  FlutterMemoryAllocations.instance.addListener((e) {
+    if (e is! ObjectCreated || e.object is! PopupRoute) return;
+    final lines = RegExp('package:${env['APP_NAME']}/(\\S+?\\.dart):(\\d+)').allMatches('${StackTrace.current}');
+    if (lines.isEmpty) return;
+    _openers[e.object] = 'lib/${lines.first[1]}:${lines.first[2]}';
+    opened.add(_openers[e.object]!);
+  });
   final mode = Mode.values.byName(env['MODE'] ?? 'empty');
   final only = env['ONLY'] ?? '', name = env['NAME'] ?? '';
   final light = env['THEME'] == 'light';
@@ -98,6 +110,7 @@ void main() {
     }
     // The picture of what is on screen now, at every size.
     Future<List<Map<String, Object?>>> shoot(String file) async {
+      seen.addAll(_shown(tester));
       final shots = <Map<String, Object?>>[];
       for (final view in views) {
         if (view != views.first) {
@@ -143,12 +156,15 @@ void main() {
         File('${env['OUT']}/paths.txt').writeAsStringSync(all.join('\n'));
         exit(0);
       }
-      final target = net.world.address(only), path = Uri.parse(target).path;
+      // A popup or screen that tapping did not reach, see openers.py.
+      final opener = openers[only];
+      sample.world = net.world;
+      var target = net.world.address(opener == null ? only : opener.route ?? '/'), path = Uri.parse(target).path;
       List<String> open() => _open(router().routerDelegate.currentConfiguration.matches);
       var home = '';
       // A tab is switched to. Any other page opens on top of the first one, as
       // it does for people, so it can close itself or go back.
-      final onTop = mode != Mode.signedOut && !framed(router().configuration.routes).contains(only);
+      final onTop = mode != Mode.signedOut && !framed(router().configuration.routes).contains(opener?.route ?? only);
       Future<void> visit() async {
         if (onTop && home.isNotEmpty && home != path) {
           if (open().length != 1 || open().first != home) router().go(home);
@@ -172,6 +188,7 @@ void main() {
       }
       errors.clear();
       home = open().lastOrNull ?? '';
+      if (opener != null && opener.route == null) target = path = home;
       if (late) {
         net.mode = mode;
         networkChanged();
@@ -198,8 +215,9 @@ void main() {
         'target': path,
         'home': home,
         'reached': at.contains(path),
-        'popups': popups,
-        'shots': await shoot(name),
+        'popups': popups, 'opened': opened.toList(),
+        'base': _shown(tester).toList(),
+        'shots': opener == null ? await shoot(name) : const [],
         'texts': _texts(find.byType(RichText)),
         'printed': printed,
         'requests': net.log,
@@ -213,13 +231,14 @@ void main() {
         final left = Stopwatch()..start();
         Set<String> kept(String key) => {...?(result[key] as List?)?.cast<String>()};
         final spent = result['seconds'] as int? ?? 0;
-        final leads = kept('leads'), tapped = kept('tapped'), kinds = kept('kinds'), perPlace = <String, int>{};
+        final leads = kept('leads'), tapped = kept('tapped'), kinds = kept('kinds'), perPlace = <String, int>{}, opens = <String>{};
         final found = result['popups'] as List;
+        opened.addAll(kept('opened'));
         Brightness theme() => Theme.of(find.byType(Navigator, skipOffstage: false).evaluate().first).brightness;
         final started = theme();
         void note({required bool done}) {
           result.addAll({
-            'leads': leads.toList(), 'tapped': tapped.toList(), 'kinds': kinds.toList(),
+            'opened': opened.toList(), 'seen': seen.toList(), 'leads': leads.toList(), 'tapped': tapped.toList(), 'kinds': kinds.toList(),
             'seconds': spent + left.elapsed.inSeconds, 'done': done,
           });
           save();
@@ -230,16 +249,78 @@ void main() {
         // when a tap closed it.
         // ponytail: fixed limits; the time one is what a very busy page hits.
         Future<void> explore(Route<dynamic>? on, int depth, Future<Route<dynamic>?> Function() reopen) async {
-          while (tapped.length < 150 && spent + left.elapsed.inSeconds < _tapSeconds) {
-            final todo = _spots(tester, on).where((s) => !tapped.contains(s.key) && (perPlace[s.place] ?? 0) < 8).toList();
+          // First as it is, then with every field filled in, which is what wakes
+          // up a form's buttons, and last the back button, which may ask first.
+          var step = 0;
+          // Buttons that swapped what is on screen, such as tabs and "Show
+          // more", with how often each was used again to bring things back.
+          final swaps = <String, int>{};
+          // Buttons seen here but not tapped yet: another tap may switch one off.
+          final waiting = <String>{};
+          var afresh = false;
+          final layer = on == null ? path : '${_about(tester, on)['name']} ${_openers[on]}';
+          while (tapped.length < 400 && spent + left.elapsed.inSeconds < _tapSeconds) {
+            String key(_Spot s) => step == 0 ? s.key : '${s.key}|filled';
+            String place(_Spot s) => step == 0 ? s.place : '${s.place}|filled';
+            final now = step > 1 ? <_Spot>[] : _spots(tester, on).toList();
+            final todo = now.where((s) =>
+                !tapped.contains(key(s)) && (perPlace[place(s)] ?? 0) < (step == 0 ? 8 : 2) && (step == 0 || !opens.contains(s.key))).toList();
+            if (step == 0) waiting.addAll(todo.map((s) => s.key));
             // Signing out ends the visit, so it goes last.
-            final spot = todo.where((s) => !_leaves.hasMatch(s.label)).firstOrNull ?? todo.firstOrNull;
-            if (spot == null) break;
-            tapped.add(spot.key);
+            var spot = todo.where((s) => !_leaves.hasMatch(s.label)).firstOrNull ?? todo.firstOrNull;
+            if (spot == null) {
+              final swap = now.where((s) => (swaps[s.key] ?? 9) < 2).firstOrNull;
+              if (swap != null) {
+                swaps[swap.key] = swaps[swap.key]! + 1;
+                await swap.bringUp();
+                if (swap.center() case final at?) await tester.tapAt(at);
+                await settle(7);
+                await load(1, 2);
+                for (var t = _popup(tester), n = 0; t != null && t.$2 != on && n < 5; t = _popup(tester), n++) {
+                  t.$1.pop();
+                  await settle(5);
+                }
+                if (open().contains(path) && open().length == at.length && (on == null || _popup(tester)?.$2 == on)) continue;
+                await visit();
+                if (on != null) on = await reopen();
+                if (on == null && depth > 1) break;
+                continue;
+              }
+              if (step == 0 && on != null && !afresh && waiting.any((k) => !tapped.contains(k))) {
+                afresh = true;
+                await visit();
+                on = await reopen();
+                if (on == null) break;
+                continue;
+              }
+              if (step++ == 0) {
+                if (_fields(tester, on).isNotEmpty) {
+                  await _fill(tester, on);
+                  await settle(6);
+                  await load(1, 2);
+                } else {
+                  step = 2;
+                }
+              }
+              if (step != 2) {
+                if (step > 2) break;
+                continue;
+              }
+              spot = _Spot.back('$layer|back');
+              if (tapped.contains(spot.key)) break;
+            }
+            tapped.add(key(spot));
             note(done: false);
-            perPlace.update(spot.place, (n) => n + 1, ifAbsent: () => 1);
+            perPlace.update(place(spot), (n) => n + 1, ifAbsent: () => 1);
             errors.clear();
             Future<Route<dynamic>?> press(_Spot s) async {
+              if (step > 0) await _fill(tester, on);
+              if (s.element == null) {
+                await tester.binding.handlePopRoute();
+                await settle(7);
+                final top = _popup(tester)?.$2;
+                return top is PopupRoute ? top : on;
+              }
               await s.bringUp();
               await settle(2);
               final where = s.center();
@@ -252,6 +333,7 @@ void main() {
             try {
               final top = await press(spot);
               if (top != null && top != on) {
+                opens.add(spot.key);
                 final about = _about(tester, top);
                 // The same sheet about someone else is the same sheet: go by the
                 // lines of code it came from, and leave that list of rows alone.
@@ -260,14 +342,21 @@ void main() {
                   final id = _hash(spot.key);
                   found.add({'id': id, 'tap': spot.label, ...about, 'shots': await shoot('${name}__$id')});
                   save();
-                  if (depth < 3) {
+                  if (depth < 5) {
                     await explore(top, depth + 1, () async {
-                      final again = _spots(tester, on).where((s) => s.key == spot.key).firstOrNull;
+                      // A tap that left the page took this sheet's parent along.
+                      for (var t = _popup(tester), n = 0; t != null && t.$2 != on && n < 5; t = _popup(tester), n++) {
+                        t.$1.pop();
+                        await settle(5);
+                      }
+                      if (on != null && _popup(tester)?.$2 != on) on = await reopen();
+                      if (on == null && depth > 1) return null;
+                      final again = spot!.element == null ? spot : _spots(tester, on).where((s) => s.key == spot!.key).firstOrNull;
                       return again == null ? null : await press(again);
                     });
                   }
                 } else {
-                  perPlace[spot.place] = perPlace[spot.place]! + 4;
+                  perPlace[place(spot)] = perPlace[place(spot)]! + 4;
                 }
               }
             } catch (e) {
@@ -283,6 +372,10 @@ void main() {
               await settle(5);
             }
             leads.addAll(open()); // pages this one links to
+            if (step < 2 && spot.element != null && !opens.contains(spot.key) && open().contains(path) && open().length == at.length && _popup(tester)?.$2 == on) {
+              final after = {for (final s in _spots(tester, on)) s.key};
+              if (now.any((s) => s.key != spot!.key && !after.contains(s.key))) swaps[spot.key] = 0;
+            }
             if (!open().contains(path) || open().length != at.length) {
               await visit();
               if (!open().contains(path)) break; // signed out, or the page is gone
@@ -292,6 +385,56 @@ void main() {
               if (on == null) break;
             }
           }
+        }
+        if (opener != null) {
+          Object? owner(bool Function(Object) isIt) {
+            for (final e in tester.allElements) {
+              if (e is StatefulElement && isIt(e.state)) return e.state;
+              if (isIt(e.widget)) return e.widget;
+            }
+            return null;
+          }
+          Future<Route<dynamic>?> direct() async {
+            await visit();
+            final inside = find.byType(Scaffold).evaluate().lastOrNull ?? find.byType(Navigator).evaluate().last;
+            final needs = opener.isIt;
+            if (opener.show case final show? when opener.route == null || needs != null && owner(needs) == null) {
+              final nav = Navigator.of(inside, rootNavigator: true);
+              if (RegExp(r'(Screen|Page|Viewer)$').hasMatch(opener.widget)) {
+                unawaited(nav.push(MaterialPageRoute<void>(builder: (c) => Material(type: MaterialType.transparency, child: show(c)))));
+              } else if (opener.widget.endsWith('Sheet')) {
+                unawaited(showModalBottomSheet<void>(context: inside, useRootNavigator: true, isScrollControlled: true, builder: show));
+              } else if (opener.widget.endsWith('Dialog')) {
+                unawaited(showDialog<void>(context: inside, builder: show));
+              } else {
+                unawaited(nav.push(MaterialPageRoute<void>(builder: (c) => Scaffold(body: SafeArea(child: show(c))))));
+              }
+              await settle(12);
+              await load(3, 2);
+            }
+            if (opener.call case final call?) {
+              final state = needs == null ? null : owner(needs);
+              if (needs != null && state == null) throw 'what it belongs to is not on screen';
+              final under = _popup(tester)?.$2;
+              call(state, state is State ? state.context : inside);
+              await settle(8);
+              await load(2, 2);
+              if (_popup(tester)?.$2 == under) throw 'its code ran and opened nothing';
+            }
+            return _popup(tester)?.$2;
+          }
+          try {
+            final top = await direct();
+            if (top != null && kinds.add(only)) {
+              found.add({'id': 'direct', 'tap': '', ..._about(tester, top), 'shots': await shoot('${name}__direct')});
+              save();
+            }
+            await explore(top, 1, direct);
+          } catch (e) {
+            printed.add('opening $only: $e');
+          }
+          note(done: true);
+          exit(0);
         }
         // The page may have opened another by hand, such as the camera.
         await explore(_popup(tester)?.$2, 1, () async {
@@ -386,22 +529,59 @@ Map<String, Object?> _about(WidgetTester tester, Route<dynamic> route) {
     }
     look(scope);
   }
-  return {'name': name, 'places': places.toList(), 'texts': texts, 'page': route is! PopupRoute};
+  return {'name': name, 'places': {?_openers[route], ...places}.toList(), 'texts': texts, 'page': route is! PopupRoute};
+}
+
+/// The line of the app each sheet or dialog was opened from, and all of them.
+final _openers = Expando<String>();
+final opened = <String>{};
+
+/// The app's own widgets that were on screen in any picture.
+final seen = <String>{};
+Set<String> _shown(WidgetTester tester) => {
+  for (final e in tester.allElements) if ('${e.widget.runtimeType}'.split('<').first case final t when _classes.contains(t)) t,
+};
+
+/// The fields in [on], or on the page, that can be typed in.
+List<Element> _fields(WidgetTester tester, Route<dynamic>? on) => [
+  for (final e in find.byWidgetPredicate((w) => w is EditableText && !w.readOnly).evaluate())
+    if (on == null || ModalRoute.of(e) == on) e,
+];
+
+/// Types something fitting in every field that is still empty.
+Future<void> _fill(WidgetTester tester, Route<dynamic>? on) async {
+  for (final e in _fields(tester, on)) {
+    if (!e.mounted) continue;
+    final field = e.widget as EditableText;
+    if (field.controller.text.isNotEmpty) continue;
+    final hint = e.findAncestorWidgetOfExactType<TextField>()?.decoration;
+    final about = '${hint?.labelText} ${hint?.hintText}'.toLowerCase(), type = field.keyboardType;
+    final text = type == TextInputType.emailAddress || about.contains('email') ? 'asha@example.com'
+        : type == TextInputType.phone ? '9876500000'
+        : type.index == TextInputType.number.index ? '123456'
+        : type == TextInputType.url || about.contains('link') ? 'https://example.com'
+        : 'Asha Rao';
+    try {
+      await tester.enterText(find.byElementPredicate((x) => x == e), text);
+      await tester.pump(const Duration(milliseconds: 400));
+    } catch (_) {} // out of reach: the rest still count
+  }
 }
 
 final _leaves = RegExp(r'\b(sign|log) ?(out|off)\b|delete (my )?account', caseSensitive: false);
 
 /// Something on the page that answers a tap.
 class _Spot {
-  _Spot(this.element, this.place, this.label, this.long);
-  final Element element;
+  _Spot(Element this.element, this.place, this.label, this.long);
+  _Spot.back(this.place) : element = null, label = 'back', long = false;
+  final Element? element; // none for the phone's back button
   final String place, label;
   final bool long; // pressed and held
   String get key => '$place|$label${long ? '|held' : ''}';
 
-  Future<void> bringUp() => Scrollable.ensureVisible(element, alignment: 0.5);
+  Future<void> bringUp() => Scrollable.ensureVisible(element!, alignment: 0.5);
   Offset? center() {
-    final box = element.renderObject;
+    final element = this.element!, box = element.renderObject;
     if (!element.mounted || box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return null;
     final at = box.localToGlobal(box.size.center(Offset.zero));
     final view = element.findRenderObject()!.owner == null ? Size.zero : MediaQuery.sizeOf(element);
@@ -415,8 +595,13 @@ Iterable<_Spot> _spots(WidgetTester tester, Route<dynamic>? on) sync* {
   (bool, bool) answers(Widget w) => switch (w) {
     InkResponse(:final onTap, :final onLongPress) => (onTap != null, onLongPress != null),
     GestureDetector(:final onTap, :final onLongPress) => (onTap != null, onLongPress != null),
+    Switch(:final onChanged) => (onChanged != null, false),
+    Checkbox(:final onChanged) => (onChanged != null, false),
+    TextField(:final onTap) => (onTap != null, false),
+    RawGestureDetector(:final gestures) => (gestures.containsKey(TapGestureRecognizer), gestures.containsKey(LongPressGestureRecognizer)),
     _ => (false, false),
   };
+  double area(Element e) => switch (e.renderObject) { RenderBox(hasSize: true, :final size) => size.width * size.height, _ => 0 };
   final tappable = find.byWidgetPredicate((w) => answers(w) != (false, false));
   for (final e in tappable.evaluate()) {
     if (on != null && ModalRoute.of(e) != on) continue;
@@ -424,6 +609,7 @@ Iterable<_Spot> _spots(WidgetTester tester, Route<dynamic>? on) sync* {
     final chain = <String>{?_place(e)};
     final texts = <String>[];
     e.visitAncestorElements((a) {
+      if (on is PopupRoute && '${a.widget.runtimeType}'.startsWith('_ModalScope<')) return false;
       if (_place(a) case final p?) chain.add(p);
       return chain.length < 12;
     });
@@ -433,13 +619,18 @@ Iterable<_Spot> _spots(WidgetTester tester, Route<dynamic>? on) sync* {
       c.visitChildren(read);
     }
     read(e);
-    if (chain.isEmpty) continue;
+    // In a sheet drawn by Flutter itself, such as a calendar, only the button
+    // that goes on is worth a tap: the next thing may open after it.
+    if (chain.isEmpty && (on is! PopupRoute || !RegExp(r'^(ok|done|save|set)$', caseSensitive: false).hasMatch(texts.join()))) continue;
+    if (chain.isEmpty) chain.add('${_openers[on!]}');
     final place = chain.join('<');
     final label = texts.join(' ');
-    // An InkWell and the GestureDetector inside it are one button.
+    // An InkWell and the GestureDetector inside it are one button. A small
+    // button inside a row that can be tapped too is one of its own.
+    final size = area(e);
     var (tap, hold) = answers(e.widget);
     e.visitAncestorElements((a) {
-      final (t, h) = a.widget is InkResponse ? answers(a.widget) : (false, false);
+      final (t, h) = size > area(a) * 0.6 ? answers(a.widget) : (false, false);
       tap = tap && !t;
       hold = hold && !h;
       return (tap || hold) && a.widget is! Scrollable;

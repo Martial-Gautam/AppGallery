@@ -61,7 +61,7 @@ class World {
     for (final (i, p) in parts.indexed) {
       if (!p.startsWith(':')) continue;
       final said = i == 0 ? '' : parts[i - 1].replaceAll('-', '_');
-      final table = schema.tables.keys.where((t) => t == said || _one(t) == said).firstOrNull ?? said;
+      final table = schema.tables.keys.where((t) => t == said || one(t) == said).firstOrNull ?? said;
       final key = schema.keys[table] ?? 'id';
       final first = query(table, const {}).firstOrNull;
       parts[i] = '${first == null ? fakeId(2) : first[key]}';
@@ -123,7 +123,7 @@ class World {
         // The child's column that points here, or ours that points at it.
         String? link(String from, String to) =>
             schema.refs.entries.where((e) => e.key.startsWith('$from.') && e.value == to).firstOrNull?.key.split('.').last ??
-            ((schema.tables[from]?.containsKey('${_one(to)}_id') ?? false) ? '${_one(to)}_id' : null);
+            ((schema.tables[from]?.containsKey('${one(to)}_id') ?? false) ? '${one(to)}_id' : null);
         final theirs = link(rel, table), ours = link(table, rel);
         final many = theirs != null;
         final child = query(rel, {
@@ -161,7 +161,7 @@ class World {
     if (target != null && target != table && !(schema.tables[target]?[schema.keys[target]] ?? 'uuid').startsWith('uuid')) {
       return value(target, schema.keys[target]!, i);
     }
-    if (c == schema.keys[table] && t == 'text') return '${_one(table)}-${i + 1}';
+    if (c == schema.keys[table] && t == 'text') return '${one(table)}-${i + 1}';
     if (t.startsWith('json')) {
       return schema.jsonLists.contains('$table.$c') ? <Object?>[] : <String, Object?>{};
     }
@@ -169,7 +169,7 @@ class World {
       if (c == 'id' || c == schema.keys[table]) {
         // Ids never repeat across tables. Where others may link here by
         // guesswork, the plain ones stay, so those links still hold.
-        final linked = schema.refs.containsValue(table) || schema.tables.values.any((t) => t.containsKey('${_one(table)}_id'));
+        final linked = schema.refs.containsValue(table) || schema.tables.values.any((t) => t.containsKey('${one(table)}_id'));
         final own = table.codeUnits.fold(7, (h, u) => h * 31 + u & 0xffff).toRadixString(16).padLeft(4, '0');
         return linked || table.isEmpty || !schema.tables.containsKey(table) ? fakeId(i + 2) : fakeId(i + 2).replaceFirst('0000', own);
       }
@@ -186,7 +186,11 @@ class World {
       final days = c.startsWith('start') ? 2 + i : -i;
       return DateTime.now().toUtc().add(Duration(days: days, hours: -1)).toIso8601String();
     }
-    if (t == 'date') return c.contains('birth') ? '${1960 + i * 14}-0${i + 1}-15' : '2026-12-${20 + i}';
+    if (t == 'date') {
+      if (c.contains('birth')) return '${1960 + i * 14}-0${i + 1}-15';
+      final ahead = RegExp('start|end|due|event|until|expir').hasMatch(c);
+      return '${DateTime.now().add(Duration(days: ahead ? 4 + i : -30 * (i + 1)))}'.split(' ').first;
+    }
     if (t.startsWith('time')) return '10:00:00';
     if (RegExp('^(int|bigint|smallint|serial)').hasMatch(t)) return 3 + i;
     if (RegExp('^(numeric|real|double|float|decimal)').hasMatch(t)) {
@@ -199,7 +203,7 @@ class World {
     if (c.contains('name')) {
       final someone = table.isEmpty || table == schema.account || RegExp('^(full|user|display)_?name').hasMatch(c) && !schema.refs.containsValue(table) ||
           RegExp('people|person|user|member|profile|patient|contact|customer|author|staff|employee').hasMatch(table);
-      return someone ? _names[i % 4] : '${_one(table)[0].toUpperCase()}${_one(table).substring(1).replaceAll('_', ' ')} ${i + 1}';
+      return someone ? _names[i % 4] : '${one(table)[0].toUpperCase()}${one(table).substring(1).replaceAll('_', ' ')} ${i + 1}';
     }
     if (c.contains('phone')) return '+1555010$i$i';
     if (c.contains('email')) return 'person$i@example.com';
@@ -209,7 +213,7 @@ class World {
   }
 }
 
-String _one(String t) => t.endsWith('ies')
+String one(String t) => t.endsWith('ies')
     ? '${t.substring(0, t.length - 3)}y'
     : t == 'people' ? 'person' : t.endsWith('s') ? t.substring(0, t.length - 1) : t;
 
