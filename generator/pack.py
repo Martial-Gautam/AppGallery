@@ -16,6 +16,10 @@ def words(name):
     """_MemberSheet -> Member sheet."""
     return ' '.join(re.findall(r'[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+', name)).capitalize()
 
+def elsewhere(pop):
+    """Its lines outside the file that opened it: a helper's own lines are in every sheet."""
+    return [p for p in pop['places'] if p.split(':')[0] != pop['places'][0].split(':')[0]]
+
 def problem(r):
     if 'failed' in r: return 'took too long or stopped'
     if r['landed'] != r['target']: return f"went to {r['landed']}" if r['landed'] else 'closed itself'
@@ -25,12 +29,20 @@ def problem(r):
 
 OPENS = re.compile(r'\bshow(?:Dialog|AdaptiveDialog|ModalBottomSheet|GeneralDialog|Menu|DatePicker|DateRangePicker|TimePicker|Cupertino\w+|Search)\s*(?:<[^(]*>)?\(')
 
+# An app's own showMySheet(builder: ...) around one of those.
+HELPER = re.compile(r'^(?!Widget)\w[\w<>?, ]* (\w+)(?:<\w+>)?\(([^;{]*\{)?[^;{]*\bWidget(?:Builder)? \w+[^;{]*\)\s*(?:async\s*)?(?:\{.*?^\}|=>.*?;$)', re.M | re.S)
+
 def call_sites(app):
     """Every place in the code that opens a popup: file -> [(first line, last line)]."""
     found = {}
-    for f in sorted((app / 'lib').rglob('*.dart')):
-        code = re.sub(r'(?<!:)//[^\n]*', '', f.read_text(errors='replace'))
-        for m in OPENS.finditer(code):
+    sources = {f: re.sub(r'(?<!:)//[^\n]*', '', f.read_text(errors='replace')) for f in sorted((app / 'lib').rglob('*.dart'))}
+    helpers = {f: {m[1] for m in HELPER.finditer(code) if OPENS.search(m[0])} for f, code in sources.items()}
+    shared = {n for names in helpers.values() for n in names if n[0] != '_'}
+    for f, code in sources.items():
+        names = '|'.join(shared | helpers[f])
+        # A name right after a type is where the helper is written, not a call.
+        own = re.compile(rf"(?<![\w>?] )(?<![.\w])(?:{names})\s*(?:<[^(]*>)?\(|(?:await|return) (?:{names})\s*(?:<[^(]*>)?\(") if names else None
+        for m in [*OPENS.finditer(code), *(own.finditer(code) if own else [])]:
             depth, i = 1, m.end()
             while depth and i < len(code):
                 depth += {'(': 1, ')': -1}.get(code[i], 0); i += 1
@@ -86,10 +98,10 @@ def main(out, app):
                     if p.split('.')[1:] == p.split('.')[2:] * 2 and any(o['name'] == pop['name'] and k[0] != p for k, o in popups.items()): continue
                     # What tapping found from there counts when it is new, and a whole screen.
                     if pop['id'] != 'direct' and (p, pop['id']) not in popups and (
-                        pop['page'] and not re.search('(Screen|Page|Viewer)$', pop['name'] or '') or set(pop['places'][:1]) <= places): continue
+                        pop['page'] and not re.search('(Screen|Page|Viewer)$', pop['name'] or '') or {*pop['places'][:1], *elsewhere(pop)[:1]} <= places): continue
                 places |= set(pop['places'])
                 # The same sheet opened from two pages is shown once.
-                key = same_as.setdefault(json.dumps([pop['name'], pop['places'][:8]]), (p, pop['id']))
+                key = same_as.setdefault(json.dumps([pop['name'], pop['places'][:8], elsewhere(pop)[:3]]), (p, pop['id']))
                 if (key, run) in filled and key != (p, pop['id']): continue
                 filled.add((key, run))
                 one = popups.setdefault(key, dict(name=pop['name'], tap=pop.get('tap', ''), page=pop['page'], shots=[]))
@@ -138,5 +150,9 @@ if __name__ == '__main__':
         assert (title('/e/:code'), title('/event/:id'), title('/')) == ('E link', 'Event', 'Start')
         assert words('_MemberSheet') == 'Member sheet' and words('QRCodeDialog') == 'Qr code dialog'
         assert [bool(OPENS.search(x)) for x in ('showDialog<bool>(', 'showModalBottomSheet(', 'showWlToast(')] == [True, True, False]
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / 'lib').mkdir(); (pathlib.Path(d) / 'lib/a.dart').write_text('Future<T?> mySheet<T>(BuildContext c, {required WidgetBuilder builder}) {\n  return showDialog<T>(context: c, builder: builder);\n}\nvoid a(c) async {\n  await mySheet<int>(c, builder: x);\n}\n')
+            assert call_sites(pathlib.Path(d)) == {'lib/a.dart': [(2, 2), (5, 5)]}, call_sites(pathlib.Path(d))
         print('self-check ok'); sys.exit()
     main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))

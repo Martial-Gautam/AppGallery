@@ -337,7 +337,8 @@ void main() {
                 final about = _about(tester, top);
                 // The same sheet about someone else is the same sheet: go by the
                 // lines of code it came from, and leave that list of rows alone.
-                final kind = '${about['name']} ${(about['places'] as List).take(8)}';
+                final places = about['places'] as List<String>, from = places.firstOrNull?.split(':').first;
+                final kind = '${about['name']} ${places.take(8)} ${places.where((p) => p.split(':').first != from).take(3)}';
                 if (kinds.add(kind)) {
                   final id = _hash(spot.key);
                   found.add({'id': id, 'tap': spot.label, ...about, 'shots': await shoot('${name}__$id')});
