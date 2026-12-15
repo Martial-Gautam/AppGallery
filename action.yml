@@ -58,6 +58,19 @@ runs:
         git clone -q --depth 1 -b "${VERSION:-stable}" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
         echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
 
+    # On its own, so GitHub's token is never near the step that builds the app.
+    - name: Fetch the sample data of the last run
+      if: inputs.publish == 'true'
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+      run: |
+        out=$RUNNER_TEMP/appgallery; mkdir -p "$out"; cd "$(mktemp -d)"; git init -q
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+        if git -c http.extraheader="$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" appgallery 2>/dev/null; then
+          git show FETCH_HEAD:fixtures.json >"$out/fixtures.json" 2>/dev/null || rm -f "$out/fixtures.json"
+        fi
+
     - name: Make the pictures
       id: make
       shell: bash
@@ -70,15 +83,8 @@ runs:
         PREFS: ${{ inputs.prefs }}
         LIGHT_PREFS: ${{ inputs.light-prefs }}
         SIZES: ${{ inputs.sizes }}
-        PUBLISH: ${{ inputs.publish }}
-        TOKEN: ${{ github.token }}
       run: |
         out=$RUNNER_TEMP/appgallery; mkdir -p "$out"
-        # The made-up data of the last run, so pictures stay the same.
-        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-        if [ "$PUBLISH" = true ] && git -c http.extraheader="$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" appgallery 2>/dev/null; then
-          git show FETCH_HEAD:fixtures.json >"$out/fixtures.json" 2>/dev/null || rm -f "$out/fixtures.json"
-        fi
         "$GITHUB_ACTION_PATH/generator/make.sh" . "$out" | tee "$out/summary.txt"
         echo "gallery=$out/gallery.zip" >>"$GITHUB_OUTPUT"
         { echo '```'; tail -n 60 "$out/summary.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"

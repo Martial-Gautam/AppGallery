@@ -311,8 +311,10 @@ the plan changes before any more is built.
     state, the same as spike A.** The generator lists 48, since it finds the
     settings sections by tapping: 41 of 48.
     - `/edit-member/:id` now opens wherever there is a person to edit.
-    - 22 of 43 Full pages differ from Empty (spike A: 22 of 35). The rest are
-      mostly forms, menus, settings and link pages.
+    - 22 of 43 Full pages differ from Empty. Counted on spike A's page list
+      that is about 21 of 36, one under its 22 of 35: this time the made-up
+      data held no open invitation. The rest are mostly forms, menus,
+      settings and link pages.
     - 82 popups, from 38 of the 109 places in the code that open one. The
       viewer's "Needs a hand" list names the rest by file and line.
     - 1,049 pictures, 85 MB. About 12 minutes, 5 pages at a time. The last
@@ -321,8 +323,11 @@ the plan changes before any more is built.
     pages open in every signed-in state,** with no settings written for it;
     the 19th is its sign-in page. 9 popups, 271 pictures, 6 and a half minutes.
     `.github/workflows/try.yml` repeats this on every generator change.
-  - Safety: the app runs with no network, its own process space and a clean
-    environment, so it cannot read the LLM key or GitHub's token. Saving only
+  - Safety: while the app runs it has no network, its own process space and a
+    clean environment, so it cannot read the LLM key. Building it (`pub get`
+    and package build steps) is ordinary: it has network and shares a step
+    with the LLM key. GitHub's token is only in the steps that fetch the old
+    sample data and save the gallery. Saving only
     replaces an `appgallery` branch this tool made. Saving was tested against
     a local stand-in for GitHub, not yet on GitHub itself.
   - Needs: a Flutter app that uses go_router. Supabase is the only backend

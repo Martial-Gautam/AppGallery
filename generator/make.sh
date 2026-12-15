@@ -14,7 +14,7 @@ cd "${1:?app dir}" || exit 1
 mkdir -p "${2:?out dir}"; out=$(cd "$2" && pwd)
 export ABOUT=${ABOUT:-} FIXTURES=$out/fixtures.json OUT=$out FLUTTER_TEST=true UNIT_TEST_ASSETS=$PWD/build/flutter_assets
 ENTRY=${ENTRY:-lib/main.dart} PREFS=${PREFS:-'{}'} PARALLEL=${PARALLEL:-$(nproc)}
-key=${LLM_KEY:-}; unset LLM_KEY TOKEN # the app's own code never sees it
+key=${LLM_KEY:-}; unset LLM_KEY # kept from the app while it runs; its build still shares this step
 [ -n "${LIGHT_PREFS:-}" ] || LIGHT_PREFS=$PREFS
 export PREFS
 stop() { echo "::error::$*"; exit 1; }
@@ -38,7 +38,7 @@ export FONTS=$sdk/bin/cache/artifacts/material_fonts TESTER=$sdk/bin/cache/artif
 own="--net --pid --fork --mount-proc --kill-child"
 if unshare -r $own true 2>/dev/null; then ALONE="unshare -r $own"
 elif [ -n "${GITHUB_ACTIONS:-}" ] && sudo -n unshare $own true 2>/dev/null; then
-  ALONE="sudo -n unshare $own setpriv --reuid=$(id -u) --regid=$(id -g) --clear-groups"
+  ALONE="sudo -n unshare $own setpriv --no-new-privs --reuid=$(id -u) --regid=$(id -g) --clear-groups"
 else ALONE=; echo "::warning::this system cannot switch the network off for the app; its requests are still answered with made-up data"; fi
 export ALONE
 # In a pub workspace these two are kept at the top.
