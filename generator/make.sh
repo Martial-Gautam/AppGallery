@@ -64,6 +64,8 @@ if m: sys.exit(subprocess.run(['dart', reader, m, '--json', target]).returncode)
 json.dump(dict(tables={}, allowed={}, reads=[], required={}, functions={}, refs={}, keys={}, patterns={}, account=None), open(target, 'w'))
 PY
 
+export ROLES; ROLES=$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(*[r for r in s["allowed"].get("%s.role" % s["account"], []) if r.isidentifier()][:4])' "$out/schema.json")
+
 # A made-up Supabase address and key, when the app takes them at build time.
 defines=()
 for n in $(grep -rhzoE "String\.fromEnvironment\(\s*'SUPABASE[A-Z_]*'" lib | tr '\0' '\n' | grep -oE 'SUPABASE[A-Z_]*' | sort -u); do
@@ -87,11 +89,24 @@ visit() { # visit <folder> <state> <route>
   local f=$OUT/$1/$name rc=0
   [ -f "$f.json" ] && return
   mkdir -p "$OUT/$1"
-  # Up to six goes: a page that was left half tapped goes on where it stopped.
-  for _ in 1 2 3 4 5 6; do
-    page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?
-    [ -f "$f.json" ] && grep -q '"done":false' "$f.json" || break
-  done
+  go() { # up to six goes: a page left half tapped goes on where it stopped
+    for _ in 1 2 3 4 5 6; do
+      page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?
+      [ -f "$f.json" ] && grep -q '"done":false' "$f.json" || break
+    done
+  }
+  go "$@"
+  # Turned away? Let the trouble start after the app has opened, then try as
+  # someone with another role. The first answer stands if none gets in.
+  if [ "$2" != signedOut ] && grep -q '"reached":false' "$f.json" 2>/dev/null; then
+    cp "$f.json" "$f.first"; local r
+    for r in "" $ROLES; do
+      [ -n "$r" ] || [[ $2 =~ error|offline|loading ]] || continue
+      rm -f "$f.json"; LATE=1 ROLE=$r go "$@"
+      grep -q '"reached":true' "$f.json" 2>/dev/null && break
+    done
+    if grep -q '"reached":true' "$f.json" 2>/dev/null; then rm "$f.first"; else mv "$f.first" "$f.json"; fi
+  fi
   [ -f "$f.json" ] || echo "{\"path\":\"$3\",\"failed\":$rc}" >"$f.json"
 }
 export -f page visit

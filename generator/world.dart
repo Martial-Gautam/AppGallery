@@ -15,12 +15,15 @@ const _names = ['Alex Morgan', 'Priya Nair', 'Kenji Sato', 'Maria Silva'];
 typedef Row = Map<String, Object?>;
 
 class World {
-  World(this.schema, [String? fixtures])
+  World(this.schema, [String? fixtures, this.role])
       : saved = fixtures == null || !File(fixtures).existsSync()
             ? const {}
             : jsonDecode(File(fixtures).readAsStringSync()) as Map<String, dynamic>;
   final Schema schema;
   final Map<String, dynamic> saved;
+
+  /// What the account's "role" is, for a page that only some may open.
+  final String? role;
 
   List<Row> query(String table, Map<String, String> q, {int n = 3, bool onlyMine = false}) {
     final cols = splitTop(q['select'] ?? '*').map((c) => c.trim()).toList();
@@ -97,6 +100,7 @@ class World {
   /// were left out were left out on purpose.
   Row _project(String table, List<String> cols, Row r, int i, {bool written = false}) {
     Object? get(String c) {
+      if (role != null && c == 'role' && table == schema.account && r[schema.keys[table] ?? 'id'] == me) return role;
       if (r.containsKey(c)) return r[c];
       final t = schema.tables[table]?[c] ?? '';
       final optional = written && !(schema.required[table]?.contains(c) ?? false);
@@ -161,7 +165,7 @@ class World {
       return schema.jsonLists.contains('$table.$c') ? <Object?>[] : <String, Object?>{};
     }
     if (t == 'uuid' || (t.isEmpty && (c == 'id' || c.endsWith('_id')))) {
-      if (c == 'id') return fakeId(i + 2);
+      if (c == 'id' || c == schema.keys[table]) return fakeId(i + 2);
       if (_mine.contains(c)) return i == 0 ? me : fakeId(i + 1);
       // Chains only: a link points at the row before, so nothing loops.
       return i == 0 && !must ? null : fakeId(i == 0 ? 2 : i + 1);
@@ -252,6 +256,8 @@ void main() {
   check(rows.first['place'] == 'place-1' && rows.first['by'] == me, 'links by reference');
   check(World(s).query('profiles', const {}, onlyMine: true).single['role'] == 'admin', 'own row only');
   check(World(s).query('profiles', const {'id': 'eq.x'}, onlyMine: true).isEmpty, 'not someone else');
+  check(World(s, null, 'guest').query('profiles', const {}).first['role'] == 'guest', 'another role');
+  check(World(s..tables['log'] = {'event_id': 'uuid'}..keys['log'] = 'event_id').query('log', const {}).map((r) => r['event_id']).toSet().length == 3, 'own keys differ');
   check(World(s).address('/posts/:id') == '/posts/${fakeId(2)}', 'address');
   print('world ok');
 }

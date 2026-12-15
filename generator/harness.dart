@@ -56,7 +56,7 @@ class _CatchAll implements BinaryMessenger {
 // ── Network: every request is answered here, none reaches the internet ────
 class FakeNet extends HttpOverrides {
   FakeNet(this.mode, this.world);
-  final Mode mode;
+  Mode mode;
   final World world;
   final log = <String>[];
   final _seen = <String, int>{};

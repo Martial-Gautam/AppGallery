@@ -59,7 +59,9 @@ void main() {
     final printed = <String>[];
     debugPrint = (m, {wrapWidth}) => printed.add('$m');
 
-    final net = FakeNet(mode, World(Schema.load(env['MIGRATIONS']), env['FIXTURES']));
+    // LATE: the app opens well, and its trouble starts on the way to the page.
+    final late = env['LATE'] != null, role = env['ROLE'] ?? '';
+    final net = FakeNet(late ? Mode.full : mode, World(Schema.load(env['MIGRATIONS']), env['FIXTURES'], role.isEmpty ? null : role));
     HttpOverrides.global = net;
     IOOverrides.global = NoSockets();
     // PREFS is what the app has stored on the phone, such as its theme choice.
@@ -167,6 +169,7 @@ void main() {
       }
       errors.clear();
       home = open().lastOrNull ?? '';
+      net.mode = mode;
       await visit();
       if (tester.takeException() case final e?) errors.add('$e'.split('\n').first);
       final at = open();
@@ -188,6 +191,7 @@ void main() {
         'landed': at.contains(path) ? path : at.lastOrNull,
         'target': path,
         'home': home,
+        'reached': at.contains(path),
         'popups': popups,
         'shots': await shoot(name),
         'texts': _texts(find.byType(RichText)),

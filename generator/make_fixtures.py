@@ -17,7 +17,8 @@ import collections, hashlib, json, os, pathlib, re, subprocess, sys, time, urlli
 
 ME = 'aaaaaaaa-0000-4000-8000-000000000001'
 URL = os.environ.get('LLM_URL', 'https://api.groq.com/openai/v1/chat/completions')
-MODEL = os.environ.get('LLM_MODEL', 'openai/gpt-oss-120b')
+# The next model takes over when one's free amount for the day is used up.
+MODELS = os.environ.get('LLM_MODEL', 'openai/gpt-oss-120b openai/gpt-oss-20b').split()
 SHORT = re.compile(r'^[a-z_]+-\d+$')
 
 ACCOUNT = 'profiles'  # the table with one row per login
@@ -107,10 +108,10 @@ def cut_loose_links(world, schema):
                 if c != schema['keys'].get(t, 'id') and linked and c not in schema['required'].get(t, []) and isinstance(r.get(c), str) and r[c] not in ids: r[c] = None
 
 def ask(prompt, effort='low'):
-    body = json.dumps({'model': MODEL, 'temperature': 0.4, 'reasoning_effort': effort, 'max_completion_tokens': 5000 if effort == 'medium' else 3500, 'response_format': {'type': 'json_object'},
+    body = lambda: json.dumps({'model': MODELS[0], 'temperature': 0.4, 'reasoning_effort': effort, 'max_completion_tokens': 5000 if effort == 'medium' else 3500, 'response_format': {'type': 'json_object'},
                        'messages': [{'role': 'user', 'content': prompt}]}).encode()
     for attempt in range(6):
-        req = urllib.request.Request(URL, body, {'Authorization': f"Bearer {os.environ['LLM_KEY']}",
+        req = urllib.request.Request(URL, body(), {'Authorization': f"Bearer {os.environ['LLM_KEY']}",
                                                 'Content-Type': 'application/json', 'User-Agent': 'appgallery'})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
@@ -120,7 +121,9 @@ def ask(prompt, effort='low'):
         except urllib.error.HTTPError as e:
             text = e.read().decode(errors='replace')
             if e.code == 429:
-                if 'per day' in text.lower(): sys.exit('daily limit reached; saved so far, run again later')
+                if 'per day' in text.lower():
+                    if len(MODELS) == 1: sys.exit('daily limit reached; saved so far, run again later')
+                    print(f'  {MODELS.pop(0)} is used up for today, going on with {MODELS[0]}'); continue
                 wait = float(e.headers.get('retry-after') or 20)
                 print(f'  rate limit, waiting {wait:.0f}s'); time.sleep(min(wait + 1, 90)); continue
             if e.code == 400 and 'json' in text.lower(): continue  # malformed reply: ask again
@@ -204,7 +207,7 @@ def main(root, repo, out):
              'A table that hides, blocks, excludes, merges or corrects things gets one row, about the last one in the list, so '
              f'the rest stay visible. {about} Reply with one JSON object only.')
     todo = [b for b in [first, lead] + [rest[i:i + 3] for i in range(0, len(rest), 3)] if any(t not in world for t in b)]
-    print(f'{sum(t not in world for b in todo for t in b)} tables and {sum(f"rpc:{n}" not in world for n in rpcs)} functions to fill with {MODEL}')
+    print(f'{sum(t not in world for b in todo for t in b)} tables and {sum(f"rpc:{n}" not in world for n in rpcs)} functions to fill with {MODELS[0]}')
     for b in todo:
         b, main_one = [t for t in b if t not in world], b[0] in first + lead
         spec = ''
