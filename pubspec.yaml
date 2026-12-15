@@ -1,17 +1,16 @@
 name: app_gallery
-description: "A new Flutter project."
+description: "See every screen of your app, in every state and size."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ^3.12.2
 
 dependencies:
-  aangan_app:
-    path: ../Aangan_app
   flutter:
     sdk: flutter
-  widgetbook: ^3.25.0
+  archive: ^4.0.9
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -20,3 +19,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Bundled, so the page never asks Google for a font.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: fonts/Roboto-Regular.ttf
+        - asset: fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: fonts/Roboto-Bold.ttf
+          weight: 700
+    - family: RobotoCondensed
+      fonts:
+        - asset: fonts/RobotoCondensed-Regular.ttf

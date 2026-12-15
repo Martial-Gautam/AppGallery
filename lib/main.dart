@@ -1,124 +1,137 @@
-import 'package:aangan_app/family_world/domain/family_edge.dart';
-import 'package:aangan_app/family_world/domain/family_graph.dart';
-import 'package:aangan_app/family_world/domain/family_node.dart';
-import 'package:aangan_app/family_world/map/map_view.dart';
-import 'package:aangan_app/models/relationship.dart';
-import 'package:aangan_app/theme/app_theme.dart';
-import 'package:aangan_app/widgets/bottom_nav.dart';
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:widgetbook/widgetbook.dart';
 
-// Every screen here is fed made-up data; nothing talks to Supabase.
-void main() => runApp(const ScreenBook());
+import 'gallery.dart';
+import 'open_file.dart';
+import 'style.dart';
+import 'viewer.dart';
 
-class ScreenBook extends StatelessWidget {
-  const ScreenBook({super.key});
+void main() => runApp(const AppGallery());
+
+class AppGallery extends StatelessWidget {
+  const AppGallery({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'AppGallery',
+    debugShowCheckedModeBanner: false,
+    theme: lightTable,
+    // Swipe with a mouse too, not only a finger.
+    scrollBehavior: const MaterialScrollBehavior().copyWith(
+      dragDevices: PointerDeviceKind.values.toSet(),
+    ),
+    home: const StartPage(),
+  );
+}
+
+class StartPage extends StatefulWidget {
+  const StartPage({super.key});
+
+  @override
+  State<StartPage> createState() => _StartPageState();
+}
+
+class _StartPageState extends State<StartPage> {
+  bool _over = false, _opening = false;
+  String? _error;
+  int _latest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    listenForDrops(over: (v) => setState(() => _over = v), opened: _open);
+  }
+
+  Future<void> _open(Future<Uint8List> file) async {
+    final turn = ++_latest; // only the last file chosen is opened
+    setState(() {
+      _opening = true;
+      _error = null;
+    });
+    try {
+      final bytes = await file;
+      if (!mounted || turn != _latest) return;
+      final gallery = Gallery.open(bytes);
+      // A file dropped while a gallery is open takes its place.
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => GalleryPage(gallery)),
+        (r) => r.isFirst,
+      );
+    } on GalleryError catch (e) {
+      _fail(e.message);
+    } catch (_) {
+      if (turn == _latest) _fail('The browser could not read this file. Try choosing it again.');
+    } finally {
+      if (mounted && turn == _latest) setState(() => _opening = false);
+    }
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    // A wrong file leaves an open gallery where it is.
+    if (Navigator.of(context).canPop()) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } else {
+      setState(() => _error = message);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Widgetbook.material(
-      directories: [
-        WidgetbookFolder(
-          name: 'Nest',
-          children: [
-            WidgetbookComponent(
-              name: 'Family map',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Four generations',
-                  builder: (_) => FamilyMapView(graph: _family(), maxDegree: 4),
-                ),
-                WidgetbookUseCase(
-                  name: 'Just you',
-                  builder: (_) =>
-                      FamilyMapView(graph: _justYou(), maxDegree: 4),
-                ),
-              ],
-            ),
-          ],
-        ),
-        WidgetbookFolder(
-          name: 'Shared',
-          children: [
-            WidgetbookComponent(
-              name: 'Bottom nav',
-              useCases: [
-                for (final (i, tab) in [
-                  'Buzz',
-                  'Feed',
-                  'Nest',
-                  'Trunk',
-                  'Events',
-                ].indexed)
-                  WidgetbookUseCase(
-                    name: '$tab tab',
-                    builder: (_) => Scaffold(
-                      backgroundColor: AppPalette.background,
-                      bottomNavigationBar: BottomNavBar(
-                        currentIndex: i,
-                        onTap: (_) {},
-                      ),
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('See every screen of your app', style: text.displaySmall),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Open a gallery to flick through each screen when it is full, empty, loading or offline, on small phones and tablets.',
+                    style: text.bodyLarge,
+                  ),
+                  const SizedBox(height: 32),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+                    decoration: BoxDecoration(
+                      color: _over ? Tones.paper : Tones.sheet,
+                      border: Border.all(color: _over ? Tones.marker : Tones.edge, width: 2),
+                    ),
+                    child: Column(
+                      children: [
+                        Text('Drop gallery.zip here', style: text.titleLarge),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _opening ? null : () => chooseFile(_open),
+                          child: Text(_opening ? 'Opening' : 'Choose file'),
+                        ),
+                        if (_error case final e?) ...[
+                          const SizedBox(height: 16),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(e, textAlign: TextAlign.center, style: const TextStyle(color: Tones.alert)),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-              ],
+                  const SizedBox(height: 16),
+                  Text('Your file stays in this browser tab.', style: text.bodyMedium),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
-      ],
-      addons: [
-        // Painters read the static palette, so the scheme is set before the
-        // screen builds, as the golden tests do.
-        ThemeAddon<AppScheme>(
-          themes: const [
-            WidgetbookTheme(name: 'Daylight', data: AppScheme.daylight),
-            WidgetbookTheme(name: 'Midnight', data: AppScheme.midnight),
-            WidgetbookTheme(name: 'Dusk', data: AppScheme.dusk),
-          ],
-          themeBuilder: (context, scheme, child) {
-            AppPalette.active = scheme;
-            return Theme(
-              data: AppTheme.forScheme(scheme),
-              child: Material(color: scheme.ground, child: child),
-            );
-          },
-        ),
-        ViewportAddon(AndroidViewports.phones),
-        TextScaleAddon(min: 1, max: 2, divisions: 4),
-      ],
+      ),
     );
   }
 }
-
-FamilyNode _n(String id, String name, {String? gender, bool self = false}) =>
-    FamilyNode(id: id, fullName: name, gender: gender, isSelf: self);
-
-FamilyGraph _justYou() => FamilyGraph(
-  nodes: [_n('you', 'Aarav', gender: 'male', self: true)],
-  edges: const [],
-  centerId: 'you',
-);
-
-FamilyGraph _family() => FamilyGraph(
-  nodes: [
-    _n('you', 'Aarav', gender: 'male', self: true),
-    _n('father', 'Papa', gender: 'male'),
-    _n('mother', 'Mummy', gender: 'female'),
-    _n('dada', 'Dada', gender: 'male'),
-    _n('dadi', 'Dadi', gender: 'female'),
-    _n('nana', 'Nana', gender: 'male'),
-    _n('nani', 'Nani', gender: 'female'),
-    _n('sister', 'Priya', gender: 'female'),
-    _n('son', 'Kabir', gender: 'male'),
-  ],
-  edges: [
-    FamilyEdge(fromId: 'you', toId: 'father', type: RelationshipType.father),
-    FamilyEdge(fromId: 'you', toId: 'mother', type: RelationshipType.mother),
-    FamilyEdge(fromId: 'you', toId: 'sister', type: RelationshipType.sibling),
-    FamilyEdge(fromId: 'you', toId: 'son', type: RelationshipType.child),
-    FamilyEdge(fromId: 'father', toId: 'dada', type: RelationshipType.father),
-    FamilyEdge(fromId: 'father', toId: 'dadi', type: RelationshipType.mother),
-    FamilyEdge(fromId: 'mother', toId: 'nana', type: RelationshipType.father),
-    FamilyEdge(fromId: 'mother', toId: 'nani', type: RelationshipType.mother),
-  ],
-  centerId: 'you',
-);

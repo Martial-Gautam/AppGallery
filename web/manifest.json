@@ -3,10 +3,10 @@
     "short_name": "AppGallery",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#D5D8D8",
+    "theme_color": "#D5D8D8",
+    "description": "See every screen of your app, in every state and size.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
