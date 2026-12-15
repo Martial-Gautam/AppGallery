@@ -40,18 +40,42 @@ t=test/appgallery; rm -rf "$t"; mkdir -p "$t"; trap 'rm -rf "$t"' EXIT
 cp "$here"/{harness,world,schema}.dart "$here/sample.png" "$t/"
 sed "s|APP_PACKAGE/APP_ENTRY|$APP/${ENTRY#lib/}|" "$here/gallery_test.dart" >"$t/gallery_test.dart"
 has() { grep -q "\"name\": *\"$1\"" .dart_tool/package_config.json; }
-{ # what the phone remembers: small settings, and the sign-in
+{ # the phone: what it remembers, such as the sign-in, and whether it is online
+  wifi=; [ "$(grep -A8 '^  connectivity_plus_platform_interface:' pubspec.lock | sed -nE 's/ *version: "([0-9]+).*/\1/p')" -ge 2 ] 2>/dev/null && wifi=1
   has supabase_flutter && echo "import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;"
+  has crypto && echo "import 'dart:convert';
+import 'package:crypto/crypto.dart';"
+  [ -z "$wifi" ] || echo "import 'dart:async';
+import 'package:connectivity_plus_platform_interface/connectivity_plus_platform_interface.dart';"
   has shared_preferences && cat <<'DART'
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 DART
-  echo 'void store(Map<String, Object> values) {'
+  [ -z "$wifi" ] || cat <<'DART'
+final _changes = StreamController<List<ConnectivityResult>>.broadcast();
+class _Phone extends ConnectivityPlatform {
+  _Phone(this.online);
+  final bool Function() online;
+  List<ConnectivityResult> get now => [online() ? ConnectivityResult.wifi : ConnectivityResult.none];
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async => now;
+  @override
+  Stream<List<ConnectivityResult>> get onConnectivityChanged => _changes.stream;
+}
+DART
+  echo 'void store(Map<String, Object> values, {required bool Function() online}) {'
+  [ -z "$wifi" ] || echo '  ConnectivityPlatform.instance = _Phone(online);'
   has shared_preferences && echo '  SharedPreferences.setMockInitialValues(values);
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData(values);'
   echo '}
-/// For an app that keeps its sign-in somewhere other than its settings.
+void networkChanged() {'
+  [ -z "$wifi" ] || echo '  _changes.add((ConnectivityPlatform.instance as _Phone).now);'
+  echo '}
+/// The answer that proves a live connection was understood.
+String accept(String key) =>'
+  if has crypto; then echo "    base64.encode(sha1.convert(utf8.encode('\${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11')).bytes);"; else echo "    '';"; fi
+  echo '/// For an app that keeps its sign-in somewhere other than its settings.
 Future<void> signIn(String session) async {'
   has supabase_flutter && echo '  final auth = Supabase.instance.client.auth;
   if (auth.currentUser == null) await auth.recoverSession(session);'

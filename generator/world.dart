@@ -165,7 +165,13 @@ class World {
       return schema.jsonLists.contains('$table.$c') ? <Object?>[] : <String, Object?>{};
     }
     if (t == 'uuid' || (t.isEmpty && (c == 'id' || c.endsWith('_id')))) {
-      if (c == 'id' || c == schema.keys[table]) return fakeId(i + 2);
+      if (c == 'id' || c == schema.keys[table]) {
+        // Ids never repeat across tables. Where others may link here by
+        // guesswork, the plain ones stay, so those links still hold.
+        final linked = schema.refs.containsValue(table) || schema.tables.values.any((t) => t.containsKey('${_one(table)}_id'));
+        final own = table.codeUnits.fold(7, (h, u) => h * 31 + u & 0xffff).toRadixString(16).padLeft(4, '0');
+        return linked || table.isEmpty || !schema.tables.containsKey(table) ? fakeId(i + 2) : fakeId(i + 2).replaceFirst('0000', own);
+      }
       if (_mine.contains(c)) return i == 0 ? me : fakeId(i + 1);
       // Chains only: a link points at the row before, so nothing loops.
       return i == 0 && !must ? null : fakeId(i == 0 ? 2 : i + 1);
@@ -189,7 +195,11 @@ class World {
     if (c == 'first_name') return _names[i % 4].split(' ').first;
     if (c == 'last_name') return _names[i % 4].split(' ').last;
     if (c == 'gender') return i.isEven ? 'male' : 'female';
-    if (c.contains('name')) return _names[i % 4];
+    if (c.contains('name')) {
+      final someone = table.isEmpty || table == schema.account || RegExp('^(full|user|display)_?name').hasMatch(c) && !schema.refs.containsValue(table) ||
+          RegExp('people|person|user|member|profile|patient|contact|customer|author|staff|employee').hasMatch(table);
+      return someone ? _names[i % 4] : '${_one(table)[0].toUpperCase()}${_one(table).substring(1).replaceAll('_', ' ')} ${i + 1}';
+    }
     if (c.contains('phone')) return '+1555010$i$i';
     if (c.contains('email')) return 'person$i@example.com';
     if (RegExp('title|subject').hasMatch(c)) return ['Weekend plans', 'Team lunch', 'New photos'][i % 3];
@@ -258,6 +268,8 @@ void main() {
   check(World(s).query('profiles', const {'id': 'eq.x'}, onlyMine: true).isEmpty, 'not someone else');
   check(World(s, null, 'guest').query('profiles', const {}).first['role'] == 'guest', 'another role');
   check(World(s..tables['log'] = {'event_id': 'uuid'}..keys['log'] = 'event_id').query('log', const {}).map((r) => r['event_id']).toSet().length == 3, 'own keys differ');
-  check(World(s).address('/posts/:id') == '/posts/${fakeId(2)}', 'address');
+  final first = World(s).query('posts', const {}).first['id'];
+  check(World(s).address('/posts/:id') == '/posts/$first', 'address');
+  check(first != World(s).query('log', const {}).first['event_id'], 'ids differ between tables');
   print('world ok');
 }

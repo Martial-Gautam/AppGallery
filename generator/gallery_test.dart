@@ -69,7 +69,7 @@ void main() {
       if (mode != Mode.signedOut)
         for (final key in (env['SESSIONS'] ?? '').split(' ')) key: jsonEncode(net.world.session),
       ...(jsonDecode(env['PREFS'] ?? '{}') as Map).cast<String, Object>(),
-    });
+    }, online: () => net.mode != Mode.offline);
     void show(String view) {
       final [w, h, text] = view.split('x').map(double.parse).toList();
       tester.view.physicalSize = Size(w, h);
@@ -169,7 +169,10 @@ void main() {
       }
       errors.clear();
       home = open().lastOrNull ?? '';
-      net.mode = mode;
+      if (late) {
+        net.mode = mode;
+        networkChanged();
+      }
       await visit();
       if (tester.takeException() case final e?) errors.add('$e'.split('\n').first);
       final at = open();

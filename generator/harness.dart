@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'phone.dart';
 import 'world.dart';
 
 enum Mode { signedOut, empty, full, error, offline, loading }
@@ -71,6 +72,10 @@ class FakeNet extends HttpOverrides {
     if (p.startsWith('/auth/v1/user')) return _json(200, world.user);
     if (p.startsWith('/auth/v1/token')) return _json(200, world.session);
     if (p.startsWith('/auth/v1')) return _json(200, {});
+    if (p.startsWith('/realtime/') && headers.value('sec-websocket-key') != null) {
+      if (mode != Mode.full && mode != Mode.empty) throw const SocketException('Failed host lookup');
+      return _live(headers.value('sec-websocket-key')!);
+    }
     if (mode == Mode.loading) return null;
     if (mode == Mode.error) return _json(500, {'message': 'Server error', 'code': '500'});
     final again = _seen.update('$method $uri', (n) => n + 1, ifAbsent: () => 1);
@@ -192,6 +197,9 @@ class _Response extends Stream<List<int>> implements HttpClientResponse {
   @override
   final int statusCode;
   final List<int> bytes;
+  Socket? wire;
+  @override
+  Future<Socket> detachSocket() async => wire!;
   @override
   final HttpHeaders headers = _Headers();
   @override
@@ -211,6 +219,65 @@ class _Response extends Stream<List<int>> implements HttpClientResponse {
   StreamSubscription<List<int>> listen(void Function(List<int>)? onData,
           {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
       Stream.value(bytes).listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+// ── Supabase's live connection: accepts every channel, then stays quiet ───
+_Response _live(String key) {
+  final app = StreamController<Uint8List>(), server = StreamController<Uint8List>();
+  final socket = WebSocket.fromUpgradedSocket(_Wire(server.stream, app), serverSide: true);
+  socket.listen((m) {
+    // Either [join, ref, topic, event, payload] or an object with those names.
+    final d = m is String ? jsonDecode(m) : null;
+    final (join, ref, topic, event, payload) = switch (d) {
+      [final j, final r, final t, final e, final p] => (j, r, t, e, p),
+      {'topic': final t, 'event': final e} => (d['join_ref'], d['ref'], t, e, d['payload']),
+      _ => (null, null, null, null, null),
+    };
+    if (topic == null) return;
+    final List wanted = switch (payload) {
+      {'config': {'postgres_changes': final List l}} => l,
+      _ => const [],
+    };
+    final reply = {'status': 'ok', 'response': {if (event == 'phx_join') 'postgres_changes': [for (final (i, w) in wanted.indexed) {...w as Map, 'id': i + 1}]}};
+    socket.add(jsonEncode(d is List
+        ? [join, ref, topic, 'phx_reply', reply]
+        : {'join_ref': join, 'ref': ref, 'topic': topic, 'event': 'phx_reply', 'payload': reply}));
+  }, onError: (_) {});
+  return _Response(101, const [], 'text/plain')
+    ..wire = _Wire(app.stream, server)
+    ..headers.set('connection', 'Upgrade')
+    ..headers.set('upgrade', 'websocket')
+    ..headers.set('sec-websocket-accept', accept(key));
+}
+
+/// One end of a connection that never leaves this process.
+class _Wire extends Stream<Uint8List> implements Socket {
+  _Wire(this._in, this._out);
+  final Stream<Uint8List> _in;
+  final StreamController<Uint8List> _out;
+  final _done = Completer<void>();
+  @override
+  StreamSubscription<Uint8List> listen(void Function(Uint8List)? onData, {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      _in.listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  void add(List<int> data) => _out.isClosed ? null : _out.add(Uint8List.fromList(data));
+  @override
+  Future<void> addStream(Stream<List<int>> s) => s.forEach(add);
+  @override
+  Future<void> flush() async {}
+  @override
+  Future<void> close() async => destroy();
+  @override
+  void destroy() {
+    if (!_out.isClosed) _out.close();
+    if (!_done.isCompleted) _done.complete();
+  }
+  @override
+  Future<void> get done => _done.future;
+  @override
+  bool setOption(SocketOption option, bool enabled) => true;
   @override
   dynamic noSuchMethod(Invocation i) => null;
 }
