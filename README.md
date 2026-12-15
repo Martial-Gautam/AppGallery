@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false } # your app's code never holds a key to your repo
       - uses: Martial-Gautam/AppGallery@main
         with:
           llm-key: ${{ secrets.GROQ_API_KEY }} # optional, for realistic sample data

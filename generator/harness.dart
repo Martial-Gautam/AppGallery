@@ -285,13 +285,13 @@ class _Wire extends Stream<Uint8List> implements Socket {
 _Response _json(int code, Object? body) =>
     _Response(code, utf8.encode(jsonEncode(body)), 'application/json; charset=utf-8');
 
-final Uint8List _png = File('test/appgallery/sample.png').readAsBytesSync();
+final Uint8List _png = File('test/_appgallery/sample.png').readAsBytesSync();
 
 // ── A signed-in person nobody has to be ───────────────────────────────────
 final _exp = DateTime(2099).millisecondsSinceEpoch ~/ 1000;
 String _b64(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
 extension Account on World {
-  Map get _who => saved['account'] as Map? ?? const {};
+  Map get _who => saved['_account'] as Map? ?? const {};
   Map<String, Object?> get user => {
     'id': me, 'aud': 'authenticated', 'role': 'authenticated',
     'email': _who['email'] ?? 'alex@example.com', 'phone': '',

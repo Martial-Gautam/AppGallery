@@ -41,7 +41,10 @@ Set<String> framed(List<RouteBase> routes, [String parent = '', bool inside = fa
         r is ShellRouteBase || inside && (r is! GoRoute || r.parentNavigatorKey == null)),
   },
 };
-String _join(String a, String b) => b.startsWith('/') ? b : '${a == '/' ? '' : a}/$b';
+String _join(String a, String b) {
+  final plain = b.replaceAllMapped(RegExp(r'(:\w+)\([^)]*\)'), (m) => m[1]!); // ":id(\d+)" is ":id"
+  return plain.startsWith('/') ? plain : '${a == '/' ? '' : a}/$plain';
+}
 
 void main() {
   GalleryBinding();
@@ -202,7 +205,8 @@ void main() {
         'requests': net.log,
         'channels': GalleryBinding.asked.toList(),
       };
-      void save() => before.writeAsStringSync(jsonEncode(result));
+      // In one step, so a page that is stopped half way leaves a whole file.
+      void save() => (File('${before.path}.new')..writeAsStringSync(jsonEncode(result))).renameSync(before.path);
       if (!before.existsSync()) save();
 
       if (_tapSeconds > 0 && at.contains(path)) {

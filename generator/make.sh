@@ -14,15 +14,15 @@ cd "${1:?app dir}" || exit 1
 mkdir -p "${2:?out dir}"; out=$(cd "$2" && pwd)
 export ABOUT=${ABOUT:-} FIXTURES=$out/fixtures.json OUT=$out FLUTTER_TEST=true UNIT_TEST_ASSETS=$PWD/build/flutter_assets
 ENTRY=${ENTRY:-lib/main.dart} PREFS=${PREFS:-'{}'} PARALLEL=${PARALLEL:-$(nproc)}
-key=${LLM_KEY:-}; unset LLM_KEY # the app's own code never sees it
+key=${LLM_KEY:-}; unset LLM_KEY TOKEN # the app's own code never sees it
 [ -n "${LIGHT_PREFS:-}" ] || LIGHT_PREFS=$PREFS
 export PREFS
 stop() { echo "::error::$*"; exit 1; }
 
 APP=$(sed -nE 's/^name: *"?([a-z0-9_]+).*/\1/p' pubspec.yaml); export APP_NAME=$APP # flutter_test needs it
 [ -n "$APP" ] || stop "No pubspec.yaml with a name in $PWD. Is this the app's folder?"
-grep -qE '^  go_router:' pubspec.yaml || stop "AppGallery finds an app's pages through go_router, and $APP doesn't use it yet."
-[ -f "$ENTRY" ] || stop "No $ENTRY. Set 'entry' to the file with main()."
+grep -qE '^\s+go_router:' pubspec.yaml || stop "AppGallery finds an app's pages through go_router, and $APP doesn't use it yet."
+ENTRY=${ENTRY#./}; [ -f "$ENTRY" ] || stop "No $ENTRY. Set 'entry' to the file with main()."
 
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 MIGRATIONS=$(find "$root" -type d -path '*supabase/migrations' -not -path '*/node_modules/*' -not -path '*/build/*' | head -1); export MIGRATIONS
@@ -32,23 +32,38 @@ flutter pub get >"$out/pub.log" 2>&1 || { tail -20 "$out/pub.log"; stop "flutter
 sdk=$(flutter --version --machine 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["flutterRoot"])')
 flutter precache --linux >/dev/null 2>&1
 export FONTS=$sdk/bin/cache/artifacts/material_fonts TESTER=$sdk/bin/cache/artifacts/engine/linux-x64/flutter_tester
-# With no network at all where the system allows it. The app's requests are
-# answered inside the process either way.
-export ALONE=; unshare -rn true 2>/dev/null && ALONE="unshare -rn"
+# The app runs with no network and cannot look into other processes, where the
+# key and GitHub's token are. Its requests are answered inside it either way.
+# GitHub's machines only allow this through sudo; nobody is asked for a password.
+own="--net --pid --fork --mount-proc --kill-child"
+if unshare -r $own true 2>/dev/null; then ALONE="unshare -r $own"
+elif [ -n "${GITHUB_ACTIONS:-}" ] && sudo -n unshare $own true 2>/dev/null; then
+  ALONE="sudo -n unshare $own setpriv --reuid=$(id -u) --regid=$(id -g) --clear-groups"
+else ALONE=; echo "::warning::this system cannot switch the network off for the app; its requests are still answered with made-up data"; fi
+export ALONE
+# In a pub workspace these two are kept at the top.
+up() { local d=$PWD; until [ -e "$d/$1" ] || [ "$d" = / ]; do d=$(dirname "$d"); done; echo "$d/$1"; }
+export PACKAGES; PACKAGES=$(up .dart_tool/package_config.json); lock=$(up pubspec.lock)
 
-t=test/appgallery; rm -rf "$t"; mkdir -p "$t"; trap 'rm -rf "$t"' EXIT
+t=test/_appgallery; rm -rf "$t"; mkdir -p "$t"; trap 'rm -rf "$t"' EXIT
 cp "$here"/{harness,world,schema}.dart "$here/sample.png" "$t/"
-sed "s|APP_PACKAGE/APP_ENTRY|$APP/${ENTRY#lib/}|" "$here/gallery_test.dart" >"$t/gallery_test.dart"
-has() { grep -q "\"name\": *\"$1\"" .dart_tool/package_config.json; }
+case $ENTRY in lib/*) main=package:$APP/${ENTRY#lib/};; *) main=../../$ENTRY;; esac
+python3 -c 'import sys; print(open(sys.argv[1]).read().replace("package:APP_PACKAGE/APP_ENTRY", sys.argv[2]))' "$here/gallery_test.dart" "$main" >"$t/gallery_test.dart"
+has() { grep -q "\"name\": *\"$1\"" "$PACKAGES"; }
+since() { # since <package> <version>: whether the app uses that version or a later one
+  local v; v=$(grep -A8 "^  $1:" "$lock" | sed -nE 's/ *version: "([0-9.]+).*/\1/p' | head -1)
+  [ -n "$v" ] && [ "$(printf '%s\n' "$2" "$v" | sort -V | head -1)" = "$2" ]
+}
 { # the phone: what it remembers, such as the sign-in, and whether it is online
-  wifi=; [ "$(grep -A8 '^  connectivity_plus_platform_interface:' pubspec.lock | sed -nE 's/ *version: "([0-9]+).*/\1/p')" -ge 2 ] 2>/dev/null && wifi=1
+  wifi=; since connectivity_plus_platform_interface 2.0.0 && wifi=1
+  later=; since shared_preferences_platform_interface 2.4.0 && later=1
   has supabase_flutter && echo "import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;"
   has crypto && echo "import 'dart:convert';
 import 'package:crypto/crypto.dart';"
   [ -z "$wifi" ] || echo "import 'dart:async';
 import 'package:connectivity_plus_platform_interface/connectivity_plus_platform_interface.dart';"
-  has shared_preferences && cat <<'DART'
-import 'package:shared_preferences/shared_preferences.dart';
+  has shared_preferences && echo "import 'package:shared_preferences/shared_preferences.dart';"
+  [ -z "$later" ] || cat <<'DART'
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 DART
@@ -66,8 +81,8 @@ class _Phone extends ConnectivityPlatform {
 DART
   echo 'void store(Map<String, Object> values, {required bool Function() online}) {'
   [ -z "$wifi" ] || echo '  ConnectivityPlatform.instance = _Phone(online);'
-  has shared_preferences && echo '  SharedPreferences.setMockInitialValues(values);
-  SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData(values);'
+  has shared_preferences && echo '  SharedPreferences.setMockInitialValues(values);'
+  [ -z "$later" ] || echo '  SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData(values);'
   echo '}
 void networkChanged() {'
   [ -z "$wifi" ] || echo '  _changes.add((ConnectivityPlatform.instance as _Phone).now);'
@@ -81,10 +96,12 @@ Future<void> signIn(String session) async {'
   if (auth.currentUser == null) await auth.recoverSession(session);'
   echo '}'
 } >"$t/phone.dart"
-python3 - "$MIGRATIONS" "$out/schema.json" "$t/schema.dart" <<'PY' || stop "could not read the database's migrations"
+python3 - "$MIGRATIONS" "$out/schema.json" "$t/schema.dart" <<'PY'
 import json, subprocess, sys
 m, target, reader = sys.argv[1:]
-if m: sys.exit(subprocess.run(['dart', reader, m, '--json', target]).returncode)
+if m:
+    if subprocess.run(['dart', reader, m, '--json', target]).returncode == 0: sys.exit()
+    print("::warning::could not read the database's migrations; the data will be guesswork")
 json.dump(dict(tables={}, allowed={}, reads=[], required={}, functions={}, refs={}, keys={}, patterns={}, account=None), open(target, 'w'))
 PY
 
@@ -103,13 +120,18 @@ export SESSIONS; SESSIONS=$( { echo sample; grep -rhoE 'https://[a-z0-9-]+\.supa
 export HOME_FOR_APP; HOME_FOR_APP=$(mktemp -d); trap 'rm -rf "$t" "$HOME_FOR_APP"' EXIT
 page() { # page <state> <route> <name> <seconds>
   local h; h=$(mktemp -d -p "$HOME_FOR_APP")
-  HOME=$h XDG_DATA_HOME=$h XDG_CONFIG_HOME=$h XDG_CACHE_HOME=$h TMPDIR=$h MODE=$1 ONLY=$2 NAME=$3 timeout -k 3 "$4" $ALONE "$TESTER" --disable-vm-service --enable-checked-mode \
+  # Only what is named here reaches the app, so no keys or tokens do.
+  $ALONE timeout -k 3 "$4" env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+    MIGRATIONS="$MIGRATIONS" FIXTURES="$FIXTURES" OUT="$OUT" APP_NAME="$APP_NAME" FONTS="$FONTS" SESSIONS="$SESSIONS" \
+    FLUTTER_TEST=true UNIT_TEST_ASSETS="$UNIT_TEST_ASSETS" PREFS="$PREFS" VIEWS="${VIEWS:-412x915x1}" THEME="${THEME:-}" \
+    TAP_SECONDS="${TAP_SECONDS:-0}" ${LATE:+LATE=1} ROLE="${ROLE:-}" \
+    HOME=$h XDG_DATA_HOME=$h XDG_CONFIG_HOME=$h XDG_CACHE_HOME=$h TMPDIR=$h MODE="$1" ONLY="$2" NAME="$3" "$TESTER" --disable-vm-service --enable-checked-mode \
     --enable-software-rendering --skia-deterministic-rendering --non-interactive \
-    --packages=.dart_tool/package_config.json \
+    --packages="$PACKAGES" \
     --flutter-assets-dir=build/flutter_assets build/flutter_assets/kernel_blob.bin
 }
 visit() { # visit <folder> <state> <route>
-  local name; name=$([ "$3" = / ] && echo root || echo "${3#/}" | tr / . | sed -E 's/[^A-Za-z0-9_.]+/_/g')
+  local name; name=$([ "$3" = / ] && echo root || echo "${3#/}" | tr / . | sed -E 's/[^A-Za-z0-9_.-]+/_/g')
   local f=$OUT/$1/$name rc=0
   [ -f "$f.json" ] && return
   mkdir -p "$OUT/$1"
@@ -140,19 +162,19 @@ given=" $(tr '\n=' '  ' <<<"${DEFINES:-}") "
 flags=$(grep -rhzoE "bool\.fromEnvironment\(\s*'[A-Za-z0-9_]+'" lib | tr '\0' '\n' | grep -oE "'[^']+'" | tr -d "'" | sort -u | while read -r f; do [[ $given == *" $f "* ]] || echo "$f"; done)
 build() {
   flutter build bundle "${defines[@]}" $([ $# = 0 ] || printf -- '--dart-define=%s=true ' "$@") --debug --target-platform linux-x64 \
-    -t "$t/gallery_test.dart" >"$out/build.log" 2>&1 || { grep -m 20 -A 2 "Error" "$out/build.log"; stop "the app did not compile"; }
+    -t "$t/gallery_test.dart" >"$out/build.log" 2>&1 || return 1
 }
+broken() { grep -m 20 -A 2 "Error" "$out/build.log"; stop "the app did not compile"; }
 starts() { rm -f "$out/paths.txt"; page full "" "" 60 >"$out/paths.log" 2>&1; [ -f "$out/paths.txt" ]; }
-if [ -f "$out/flags.txt" ] && [ -f "$out/paths.txt" ]; then build $(cat "$out/flags.txt")
+if [ -f "$out/flags.txt" ] && [ -f "$out/paths.txt" ]; then build $(cat "$out/flags.txt") || broken
 else
-  on=$flags; build $on
-  if ! starts; then
+  on=$flags
+  if ! { build $on && starts; }; then
     for f in $flags; do
-      on=$(echo "$flags" | grep -vx "$f"); build $on
-      starts && { echo "left out $f: the app cannot start with it"; break; }
+      on=$(echo "$flags" | grep -vx "$f"); build $on && starts && { echo "left out $f: the app cannot start with it"; break; }
     done
   fi
-  [ -f "$out/paths.txt" ] || { on=; build; starts; }
+  [ -f "$out/paths.txt" ] || { on=; build || broken; starts; }
   echo "$on" >"$out/flags.txt"
 fi
 [ -f "$out/paths.txt" ] || { tail -30 "$out/paths.log"; stop "the app did not start, so its pages could not be listed"; }
@@ -160,11 +182,11 @@ fi
 echo "switches on:" $(cat "$out/flags.txt")
 echo "pages: $(sed -e '$a\' "$out/paths.txt" | wc -l), $PARALLEL at a time"
 
-base=412x915x1
-sizes=${SIZES:-"$base 360x640x1 800x1280x1 915x412x1 412x915x2"}
+sizes=${SIZES:-"412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2"} base=${SIZES%% *}; base=${base:-412x915x1}
 run() { # run <folder> <state>, with VIEWS and THEME set
   local from=$SECONDS
-  sed -e '$a\' "$out/paths.txt" | sed "s|^|$1 $2 |" | SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -P "$PARALLEL" -L 1 bash -c 'visit "$0" "$1" "$2"'
+  while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/paths.txt" |
+    SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -0 -P "$PARALLEL" -n 3 bash -c 'visit "$0" "$1" "$2"'
   echo "$1: $((SECONDS - from)) s"
 }
 if [ -n "$key" ] && [ -n "$MIGRATIONS" ]; then

@@ -10,7 +10,7 @@ def sections(paths, leads):
         if lead in paths: continue
         for p in paths:
             if ':' not in p: continue
-            m = re.fullmatch(re.sub(r':\w+', '([^/]+)', p), lead)
+            m = re.fullmatch(re.sub(r':\w+', '([^/]+)', re.escape(p)), lead)
             if m and all(re.fullmatch(r'[a-z]+([-_][a-z]+)*', v) for v in m.groups()): out.append(lead); break
     return out
 

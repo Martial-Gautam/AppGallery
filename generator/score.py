@@ -3,7 +3,7 @@
 import collections, json, pathlib, re, sys
 out = pathlib.Path(sys.argv[1])
 paths = (out / 'paths.txt').read_text().split('\n')
-name = lambda p: 'root' if p == '/' else re.sub(r'[^A-Za-z0-9_.]+', '_', p[1:].replace('/', '.'))
+name = lambda p: 'root' if p == '/' else re.sub(r'[^A-Za-z0-9_.-]+', '_', p[1:].replace('/', '.'))
 modes = [m for m in ['signedOut', 'empty', 'full', 'error', 'offline', 'loading'] if (out / m).is_dir()]
 def verdict(r, skip=()):
     if 'failed' in r: return 'hang' if r['failed'] in (124, 137) else 'crash'

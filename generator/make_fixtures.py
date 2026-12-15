@@ -182,18 +182,18 @@ def main(root, repo, out):
     lead = [t for t in pair[:2]] if pair else []
     rest = sorted(tables - set(first + lead), key=weight)
     saved = json.loads(target.read_text()) if target.exists() else {}
-    world, brief = saved.get('world', {}), saved.get('brief', {})
+    world, brief = saved.get('rows', {}), saved.get('brief', {})
     def save():
-        target.write_text(json.dumps({**world, 'world': world, 'brief': brief}, indent=1, ensure_ascii=False))
-    if 'account' not in world or 'scene' not in brief:
+        target.write_text(json.dumps({'rows': world, 'brief': brief}, indent=1, ensure_ascii=False))
+    if '_account' not in world or 'scene' not in brief:
         readme = next((p.read_text(errors='replace')[:2500] for d in (repo, root) for p in sorted(d.glob('[Rr][Ee][Aa][Dd][Mm][Ee]*'))), '')
         reply = ask(f'A Flutter app. Its name and description:\n{(repo / "pubspec.yaml").read_text()[:300]}\n\nREADME:\n{readme}\n\n'
                     f'Its tables: {", ".join(sorted(tables))}\n\n' + (f'Its developer says: {about}\n\n' if about else '') +
                     'For sample data in its screenshots, reply with JSON {"scene": "two sentences: what the app is for, and the people, place '
                     'and mood the sample data should show", "name": "full name of the made-up signed-in person", "email": "theirs, at example.com"}.')
         brief['scene'] = str(reply.get('scene', '')); save()
-        world['account'] = {'name': str(reply.get('name') or 'Alex Morgan'), 'email': str(reply.get('email') or 'alex@example.com')}
-    who = world['account']['name']
+        world['_account'] = {'name': str(reply.get('name') or 'Alex Morgan'), 'email': str(reply.get('email') or 'alex@example.com')}
+    who = world['_account']['name']
     print('scene:', brief['scene'], '| signed in:', who)
     def known(*names):
         return '\n'.join(f'{t}: {brief[t]}' for t in dict.fromkeys([*first, *lead, *names]) if t in brief)
@@ -236,7 +236,7 @@ def main(root, repo, out):
             world[t] = keep_visible(t, world[t])
             key = schema['keys'].get(t, 'id')
             label = [c for c in schema['tables'][t] if c != key and re.search('name|title|user_id|gender|birth|role|kind', c)][:4]
-            brief[t] = '; '.join(' '.join(str(r[c]) for c in [key, *label] if r.get(c)) for r in (reply.get(t) or [])[:12] if isinstance(r, dict))
+            brief[t] = '; '.join(' '.join(str(r[c]) for c in [key, *label] if r.get(c)) for r in (reply.get(t) if isinstance(reply.get(t), list) else [])[:12] if isinstance(r, dict))
         print(' ', ', '.join(f'{t} {len(world[t])}' for t in b), f'| dropped: {problems[:4]}' if problems else '', flush=True)
         save()
     for name in rpcs:
@@ -251,7 +251,7 @@ def main(root, repo, out):
         if not good: del world[f'rpc:{name}']
         print('  function', name, 'ok' if good else 'wrong shape, left to the generator', flush=True); save()
     cut_loose_links(world, schema); save()
-    if 'params' not in world:
+    if not world.get('_params'):
         paths = [p for p in (out / 'paths.txt').read_text().split('\n') if ':' in p]
         routers = [s for f in sorted((repo / 'lib').rglob('*.dart')) if 'GoRoute(' in (s := f.read_text())]
         def route(p):
@@ -264,16 +264,32 @@ def main(root, repo, out):
         reply = ask(f'{rules}\n\nRows that exist:\n{known(*rest)[:5000]}\n\nRouter code:\n' + '\n'.join(f'{p}:\n{c}' for p, c in code.items()) +
                     f'\n{maps}\n\nFor each route in {paths} give the address to open, with a working value for each parameter, and the '
                     'query its page reads, if any, as {"route": "/address"}.') if paths else {}
-        world['params'] = addresses(paths, reply)
-        print('  addresses', world['params']); save()
+        world['_params'] = {p: right_row(a, code[p], world) for p, a in addresses(paths, reply).items()}
+        if paths and not world['_params']: print('  no usable address in:', str(reply)[:300])
+        print('  addresses', world['_params']); save()
     print(f'{ask.calls} calls, {ask.tokens} tokens')
+
+def right_row(address, code, world):
+    """A page built with "personId: id" gets the id of a row of people, whatever the model said."""
+    for name in re.findall(r"(\w+)Id:\s*(?:id\b|state\.pathParameters)", code)[:1]:
+        ones = {name.lower(), name.lower() + 's', name.lower()[:-1] + 'ies'} | ({'people'} if name == 'person' else set())
+        ids = [r['id'] for t in world if t in ones for r in world[t] if r.get('id')]
+        path, mark, query = address.partition('?')
+        was = next((x for x in path.split('/') if UUID.match(x)), None)
+        if ids and was and was not in ids: return path.replace(was, ids[min(1, len(ids) - 1)]) + mark + query
+    return address
 
 def addresses(paths, reply):
     """The replies that really are an address of their route, ids made real."""
-    out = {}
+    def strings(x):
+        if isinstance(x, str): yield x
+        for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else (): yield from strings(y)
+    out, spare = {}, list(strings(reply)) # some models answer with a list instead
+    plain = [a for a in spare if a in paths]
     for p in paths:
-        path, _, query = str(reply.get(p, '')).partition('?')
-        if not re.fullmatch(re.sub(r':\w+', r'[^/:]+', p), path): continue
+        fit = re.compile(re.sub(r':\w+', r'[^/:]+', re.escape(p)))
+        path, _, query = next((a for a in [str(reply.get(p, '')), *spare] if a not in plain and fit.fullmatch(a.partition('?')[0])), '').partition('?')
+        if not re.fullmatch(re.sub(r':\w+', r'[^/:]+', re.escape(p)), path): continue
         path = '/'.join(str(real_id(x)) for x in path.split('/'))
         query = '&'.join('='.join(str(real_id(x)) for x in q.split('=')) for q in query.split('&')) if query else ''
         out[p] = path + ('?' + query if query else '')
@@ -293,6 +309,8 @@ if __name__ == '__main__':
         assert w['a'][0] == {'id': '1', 'b_id': None, 'c_id': ['1']}
         assert turned[0]['person_id'] == 'p2'
         assert addresses(['/a/:id/b', '/c/:x'], {'/a/:id/b': '/a/7/b?to=ER', '/c/:x': 'junk'}) == {'/a/:id/b': '/a/7/b?to=ER'}
+        assert addresses(['/a/:id', '/b/:id'], {'routes': [{'path': '/b/7'}, {'path': '/a/:id'}]}) == {'/b/:id': '/b/7'}
+        assert right_row(f'/edit/{ME}?a=1', "return Edit(personId: id);", {'people': [{'id': 'p1'}, {'id': 'p2'}]}) == '/edit/p2?a=1'
         assert check('x', 'text', None, False, '^[A-Z]+$') and expand({'code': 'ward-1'}, {'code': 'text'}) == {'code': 'ward-1'}
         j = {'tables': {'links': {'a_id': 'uuid', 'b_id': 'uuid', 'type': 'text'}}, 'refs': {'links.a_id': 'people', 'links.b_id': 'people'}}
         assert joins('links', j) == ('people', ['a_id', 'b_id'])

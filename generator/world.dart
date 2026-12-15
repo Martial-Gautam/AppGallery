@@ -18,7 +18,7 @@ class World {
   World(this.schema, [String? fixtures, this.role])
       : saved = fixtures == null || !File(fixtures).existsSync()
             ? const {}
-            : jsonDecode(File(fixtures).readAsStringSync()) as Map<String, dynamic>;
+            : (jsonDecode(File(fixtures).readAsStringSync()) as Map)['rows'] as Map<String, dynamic>;
   final Schema schema;
   final Map<String, dynamic> saved;
 
@@ -55,12 +55,13 @@ class World {
 
   /// The address to open for a route: a saved one, or its first row's id.
   String address(String route) {
-    final given = (saved['params'] as Map?)?[route];
+    final given = (saved['_params'] as Map?)?[route];
     if (given is String && given.startsWith('/')) return given;
     final parts = route.split('/');
     for (final (i, p) in parts.indexed) {
       if (!p.startsWith(':')) continue;
-      final table = i == 0 ? '' : parts[i - 1].replaceAll('-', '_');
+      final said = i == 0 ? '' : parts[i - 1].replaceAll('-', '_');
+      final table = schema.tables.keys.where((t) => t == said || _one(t) == said).firstOrNull ?? said;
       final key = schema.keys[table] ?? 'id';
       final first = query(table, const {}).firstOrNull;
       parts[i] = '${first == null ? fakeId(2) : first[key]}';

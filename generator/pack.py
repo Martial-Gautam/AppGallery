@@ -4,7 +4,7 @@ import collections, hashlib, json, pathlib, re, sys, zipfile
 
 NAMES = {'full': 'Full', 'empty': 'Empty', 'loading': 'Loading', 'error': 'Error', 'offline': 'Offline', 'signedOut': 'Signed out'}
 
-def slug(p): return 'root' if p == '/' else re.sub(r'[^A-Za-z0-9_.]+', '_', p[1:].replace('/', '.'))
+def slug(p): return 'root' if p == '/' else re.sub(r'[^A-Za-z0-9_.-]+', '_', p[1:].replace('/', '.'))
 
 def title(p):
     """/event/:id -> Event; /e/:code -> E link."""
@@ -53,7 +53,7 @@ def main(out, app):
     if one_theme: runs = [r for r in runs if not r[2]]
 
     # The page a signed-in person starts on.
-    landing = data.get(('full', '/'), {}).get('landed') or collections.Counter(r['home'] for (run, _), r in data.items() if run == 'full' and r.get('home')).most_common(1)[0][0]
+    landing = data.get(('full', '/'), {}).get('landed') or (collections.Counter(r['home'] for (run, _), r in data.items() if run == 'full' and r.get('home')).most_common(1) or [('/',)])[0][0]
 
     # Where a signed-out person is sent from most pages: the sign-in page.
     door = collections.Counter(r.get('landed') for (run, _), r in data.items() if run == 'signedOut').most_common(1)
@@ -120,6 +120,7 @@ def main(out, app):
     print(f'{len(pages)} of {len(paths)} pages, {len(pops)} popups, {opened} of {total} places that open one, '
           f'{len(files)} pictures, {target.stat().st_size / 1e6:.1f} MB')
     if one_theme: print(f'one theme only ({themes[""]}): light and dark look the same. If the app stores its own theme choice, set light-prefs.')
+    if len(pages) < len(paths) / 2: sys.exit('::error::Fewer than half of the pages opened, so this gallery is not saved.')
     for h in help_: print(' ', h['screen'], '|', h['reason'])
 
 if __name__ == '__main__':

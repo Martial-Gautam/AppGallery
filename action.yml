@@ -71,10 +71,12 @@ runs:
         LIGHT_PREFS: ${{ inputs.light-prefs }}
         SIZES: ${{ inputs.sizes }}
         PUBLISH: ${{ inputs.publish }}
+        TOKEN: ${{ github.token }}
       run: |
         out=$RUNNER_TEMP/appgallery; mkdir -p "$out"
         # The made-up data of the last run, so pictures stay the same.
-        if [ "$PUBLISH" = true ] && git fetch -q --depth 1 origin appgallery 2>/dev/null; then
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+        if [ "$PUBLISH" = true ] && git -c http.extraheader="$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" appgallery 2>/dev/null; then
           git show FETCH_HEAD:fixtures.json >"$out/fixtures.json" 2>/dev/null || rm -f "$out/fixtures.json"
         fi
         "$GITHUB_ACTION_PATH/generator/make.sh" . "$out" | tee "$out/summary.txt"
