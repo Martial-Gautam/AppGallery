@@ -40,9 +40,9 @@ def call_sites(app):
     shared = {n for names in helpers.values() for n in names if n[0] != '_'}
     for f, code in sources.items():
         names = '|'.join(shared | helpers[f])
-        # A name right after a type is where the helper is written, not a call.
-        own = re.compile(rf"(?<![\w>?] )(?<![.\w])(?:{names})\s*(?:<[^(]*>)?\(|(?:await|return) (?:{names})\s*(?:<[^(]*>)?\(") if names else None
-        for m in [*OPENS.finditer(code), *(own.finditer(code) if own else [])]:
+        written = {m.start(1) for m in HELPER.finditer(code)}
+        own = re.compile(rf"(?<![.\w])(?:{names})\s*(?:<[^(]*>)?\(") if names else None
+        for m in [*OPENS.finditer(code), *(m for m in (own.finditer(code) if own else []) if m.start() not in written)]:
             depth, i = 1, m.end()
             while depth and i < len(code):
                 depth += {'(': 1, ')': -1}.get(code[i], 0); i += 1
@@ -117,9 +117,9 @@ def main(out, app):
     pops, used = [], collections.Counter()
     for (p, i), s in popups.items():
         if not s['shots']: continue
-        name = words(s['name']) if s['name'] else f"{words(p.split('.')[1]) if p in direct else title(p)}: {label}" if (label := re.sub(r'\bicon \S+', '', s['tap']).strip()[:40]) else words(p.split('.')[-1]) if p in direct else f'{title(p)} popup'
+        name = words(s['name']) if s['name'] else f"{words(p.split('.')[1]) if p in direct else title(p)}: {label}" if (label := re.sub(r'\bicon \S+|[-]', '', s['tap']).strip()[:40]) else words(p.split('.')[-1]) if p in direct else f'{title(p)} popup'
         used[name] += 1
-        pops.append(dict(id=f'{slug(p)}__{i}', title=name + (f' {used[name]}' if used[name] > 1 else ''), route=p,
+        pops.append(dict(id=f'{slug(p)}__{i}', title=name + (f' {used[name]}' if used[name] > 1 else ''), route=re.sub(r'^\+\d+\.+', '', p),
                          group='Pages without a route' if s['page'] else 'Popups', shots=s['shots']))
 
     sites, opened = call_sites(app), 0
@@ -152,7 +152,7 @@ if __name__ == '__main__':
         assert [bool(OPENS.search(x)) for x in ('showDialog<bool>(', 'showModalBottomSheet(', 'showWlToast(')] == [True, True, False]
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            (pathlib.Path(d) / 'lib').mkdir(); (pathlib.Path(d) / 'lib/a.dart').write_text('Future<T?> mySheet<T>(BuildContext c, {required WidgetBuilder builder}) {\n  return showDialog<T>(context: c, builder: builder);\n}\nvoid a(c) async {\n  await mySheet<int>(c, builder: x);\n}\n')
-            assert call_sites(pathlib.Path(d)) == {'lib/a.dart': [(2, 2), (5, 5)]}, call_sites(pathlib.Path(d))
+            (pathlib.Path(d) / 'lib').mkdir(); (pathlib.Path(d) / 'lib/a.dart').write_text('Future<T?> mySheet<T>(BuildContext c, {required WidgetBuilder builder}) {\n  return showDialog<T>(context: c, builder: builder);\n}\nvoid a(c) async {\n  await mySheet<int>(c, builder: x);\n}\nfinal b = () => mySheet(c, builder: x);\n')
+            assert call_sites(pathlib.Path(d)) == {'lib/a.dart': [(2, 2), (5, 5), (7, 7)]}, call_sites(pathlib.Path(d))
         print('self-check ok'); sys.exit()
     main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))

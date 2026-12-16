@@ -57,6 +57,15 @@ void main() {
     }
   });
 
+  testWidgets('a search gives each card its own picture', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: GalleryPage(Gallery.open(sample))));
+    final home = tester.state(find.byType(Image).first);
+    await tester.enterText(find.byType(TextField), 'feed');
+    await tester.pump();
+    expect(find.text('/home'), findsNothing);
+    expect(tester.state(find.byType(Image).first), isNot(same(home)));
+  });
+
   testWidgets('a damaged picture shows as damaged', (tester) async {
     final a = Archive()
       ..addFile(ArchiveFile.string('a.png', 'not a picture'))

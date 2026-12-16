@@ -133,6 +133,7 @@ class _GalleryPageState extends State<GalleryPage> {
             mainAxisExtent: width * _look.height / _look.width + label,
           ),
           itemBuilder: (context, i) => _Tile(
+            key: ValueKey(screens[i]), // a search must not leave another screen's picture here
             gallery: widget.gallery,
             screen: screens[i],
             look: _look,
@@ -153,7 +154,7 @@ class _GalleryPageState extends State<GalleryPage> {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.gallery, required this.screen, required this.look, required this.onTap});
+  const _Tile({required this.gallery, required this.screen, required this.look, required this.onTap, super.key});
   final Gallery gallery;
   final Screen screen;
   final Look look;

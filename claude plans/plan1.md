@@ -338,9 +338,14 @@ the plan changes before any more is built.
     - **Full Apney run on newer app code with new Groq data: 48 of 50 pages
       have pictures (43 in every signed-in state), 175 popups and screens
       without an address, 107 of 115 places, 1,573 pictures.** 37 minutes, 5
-      pages at a time. 133 MB on this computer, which has no pngquant; GitHub
-      refuses a file over 100 MB. The Action shrinks pictures with pngquant,
-      and Wardline's come out at 36 KB each, so about 57 MB is expected there.
+      pages at a time. 133 MB on this computer, which has no pngquant;
+      GitHub refuses a file over 100 MB. The Action shrinks pictures with
+      pngquant. Cutting these to 256 colours with Pillow, which is close to
+      that, gave 49 MB.
+    - The 175 have 136 different names; a people picker opened for seven
+      purposes counts seven times.
+    - Opens in the viewer (Chromium): 223 screens. That showed cards keeping
+      the old picture for a while after a search, now fixed.
     - The 8 left need something first: a held message, an open chat, imported
       contacts, a relation that can be changed, or a saved nickname.
     - Wardline on GitHub: 19 of 19 pages, 10 popups, 8 of 13 places.
