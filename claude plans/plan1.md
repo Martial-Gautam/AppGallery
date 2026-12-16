@@ -323,6 +323,29 @@ the plan changes before any more is built.
     pages open in every signed-in state,** with no settings written for it;
     the 19th is its sign-in page. 9 popups, 271 pictures, 6 and a half minutes.
     `.github/workflows/try.yml` repeats this on every generator change.
+  - **2026-12-16, every popup too.** The 71 places that were missed on Apney,
+    sorted by cause: 36 had a button that was not on screen or not tapped,
+    14 were tapped and opened nothing, 8 were on screens never reached, and
+    the other 13 came from gaps in the tapping itself.
+    - The tapping now types into fields, presses back, uses date pickers and
+      buttons inside rows, and reopens a sheet when a tap switched a button
+      off: 38 to 51 of 109.
+    - `generator/openers.py` opens the rest by calling the app's own code with
+      sample values: 102 of 109. It adds lines to the end of the app's files
+      for the run and takes them off again.
+    - Calls to an app's own sheet helper now count as places too, so the total
+      is higher from here on.
+    - **Full Apney run on newer app code with new Groq data: 48 of 50 pages
+      have pictures (43 in every signed-in state), 175 popups and screens
+      without an address, 107 of 115 places, 1,573 pictures.** 37 minutes, 5
+      pages at a time. 133 MB on this computer, which has no pngquant; GitHub
+      refuses a file over 100 MB. The Action shrinks pictures with pngquant,
+      and Wardline's come out at 36 KB each, so about 57 MB is expected there.
+    - The 8 left need something first: a held message, an open chat, imported
+      contacts, a relation that can be changed, or a saved nickname.
+    - Wardline on GitHub: 19 of 19 pages, 10 popups, 8 of 13 places.
+    - The working copy and data are in `~/.cache/appgallery-apney`, which a
+      restart keeps; `run.sh` there repeats the run.
   - Safety: while the app runs it has no network, its own process space and a
     clean environment, so it cannot read the LLM key. Building it (`pub get`
     and package build steps) is ordinary: it has network and shares a step

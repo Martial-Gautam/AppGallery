@@ -129,6 +129,8 @@ def ask(prompt, effort='low'):
             if e.code == 400 and 'json' in text.lower(): continue  # malformed reply: ask again
             sys.exit(f'LLM error {e.code}: {text[:300]}')
         except (json.JSONDecodeError, TimeoutError): continue
+        except OSError as e: # no connection for a moment
+            print(f'  {e}, trying again'); time.sleep(10 * (attempt + 1))
     return {}
 ask.tokens = ask.calls = 0
 
