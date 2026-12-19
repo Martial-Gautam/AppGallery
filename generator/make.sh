@@ -24,6 +24,18 @@ APP=$(sed -nE 's/^name: *"?([a-z0-9_]+).*/\1/p' pubspec.yaml); export APP_NAME=$
 grep -qE '^\s+go_router:' pubspec.yaml || stop "AppGallery finds an app's pages through go_router, and $APP doesn't use it yet."
 ENTRY=${ENTRY#./}; [ -f "$ENTRY" ] || stop "No $ENTRY. Set 'entry' to the file with main()."
 
+# Test the same isolation command the renderer will use before starting Flutter.
+own="--net --pid --fork --mount-proc --kill-child"
+if unshare -r $own true 2>/dev/null; then
+  ALONE="unshare -r $own"
+else
+  ALONE="sudo -n unshare $own setpriv --no-new-privs --reuid=$(id -u) --regid=$(id -g) --clear-groups"
+  if [ -z "${GITHUB_ACTIONS:-}" ] || ! $ALONE true 2>/dev/null; then
+    stop "AppGallery needs Linux network and process isolation. Use a supported GitHub-hosted Ubuntu runner or enable unprivileged Linux namespaces."
+  fi
+fi
+export ALONE
+
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 MIGRATIONS=$(find "$root" -type d -path '*supabase/migrations' -not -path '*/node_modules/*' -not -path '*/build/*' | head -1); export MIGRATIONS
 echo "app: $APP, database: ${MIGRATIONS:-none found}"
@@ -32,15 +44,6 @@ flutter pub get >"$out/pub.log" 2>&1 || { tail -20 "$out/pub.log"; stop "flutter
 sdk=$(flutter --version --machine 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["flutterRoot"])')
 flutter precache --linux >/dev/null 2>&1
 export FONTS=$sdk/bin/cache/artifacts/material_fonts TESTER=$sdk/bin/cache/artifacts/engine/linux-x64/flutter_tester
-# The app runs with no network and cannot look into other processes, where the
-# key and GitHub's token are. Its requests are answered inside it either way.
-# GitHub's machines only allow this through sudo; nobody is asked for a password.
-own="--net --pid --fork --mount-proc --kill-child"
-if unshare -r $own true 2>/dev/null; then ALONE="unshare -r $own"
-elif [ -n "${GITHUB_ACTIONS:-}" ] && sudo -n unshare $own true 2>/dev/null; then
-  ALONE="sudo -n unshare $own setpriv --no-new-privs --reuid=$(id -u) --regid=$(id -g) --clear-groups"
-else ALONE=; echo "::warning::this system cannot switch the network off for the app; its requests are still answered with made-up data"; fi
-export ALONE
 # In a pub workspace these two are kept at the top.
 up() { local d=$PWD; until [ -e "$d/$1" ] || [ "$d" = / ]; do d=$(dirname "$d"); done; echo "$d/$1"; }
 export PACKAGES; PACKAGES=$(up .dart_tool/package_config.json); lock=$(up pubspec.lock)

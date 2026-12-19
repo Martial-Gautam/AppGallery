@@ -1,5 +1,5 @@
 name: AppGallery
-description: Pictures of every screen of a Flutter app, in every state and size. Runs on your own GitHub; nothing is sent to us.
+description: Capture Flutter screens, states, and popups from your own GitHub runner.
 
 inputs:
   app-dir:
@@ -18,7 +18,7 @@ inputs:
     description: A sentence or two about what the made-up data should look like.
     default: ""
   defines:
-    description: Values the app needs at build time, one NAME=value a line. Use made-up ones; the app never reaches the internet here.
+    description: Sample values the app needs at build time, one NAME=value a line. Use made-up values.
     default: ""
   prefs:
     description: What the app would have saved in SharedPreferences, as JSON.

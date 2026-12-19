@@ -23,7 +23,12 @@ jobs:
         with: { path: appgallery, persist-credentials: false }
       - name: Self-checks
         working-directory: appgallery/generator
-        run: python3 make_fixtures.py && python3 pack.py && python3 sections.py && python3 openers.py
+        run: |
+          bash check_isolation.sh
+          python3 make_fixtures.py
+          python3 pack.py
+          python3 sections.py
+          python3 openers.py
       - uses: actions/checkout@v7
         with:
           repository: NikodemJachec99/Wardline

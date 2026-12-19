@@ -1,55 +1,81 @@
 # AppGallery
 
-Flick through every screen of your Flutter app like a phone gallery: each page,
-sheet and dialog, in every state (full, empty, loading, error, offline, signed
-out), at several sizes, in light and dark, and with large text.
+Browse captured Flutter pages, sheets, and dialogs like a phone gallery. Compare
+states such as full, empty, loading, error, offline, and signed out. Available
+captures can also include different sizes, text scales, and themes.
 
-Your code stays with you. The pictures are made by your own GitHub, saved in
-your own repo, and opened by a web page that has no server behind it.
+The generator runs in your GitHub Actions workflow. The static viewer reads
+the gallery ZIP in your browser tab.
 
 ## Make a gallery of your app
 
-Add `.github/workflows/appgallery.yml` to your repo, then press **Run workflow**
-on its Actions page:
+AppGallery supports Flutter apps using `go_router`. Simulated signed-in
+states require Supabase. Use a trusted app repository and a GitHub-hosted Ubuntu
+runner. See [Action inputs](action.yml) for options such as `app-dir` and
+`light-prefs`.
+
+The example uses the `v0.2.0` beta tag. Before the tag and hosted viewer are
+available, use a commit SHA from a branch containing the Action and build the
+viewer locally.
+
+Add `.github/workflows/appgallery.yml` to your repository's default branch,
+then select **Run workflow** on its Actions page.
 
 ```yaml
 name: AppGallery
 on: workflow_dispatch
 permissions:
-  contents: write # to save the gallery on this repo's "appgallery" branch
+  contents: read
 jobs:
   gallery:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false } # your app's code never holds a key to your repo
-      - uses: Martial-Gautam/AppGallery@main
+        with: { persist-credentials: false }
+      - id: appgallery
+        uses: Martial-Gautam/AppGallery@v0.2.0
         with:
-          llm-key: ${{ secrets.GROQ_API_KEY }} # optional, for realistic sample data
+          publish: "false"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appgallery
+          path: ${{ steps.appgallery.outputs.gallery }}
+          if-no-files-found: error
 ```
 
-When it finishes, download `gallery.zip` from the `appgallery` branch and drop it
-on the viewer. In a public repo that branch is public too.
+Download the **appgallery** artifact from the finished workflow, extract
+`gallery.zip`, and open it in the [AppGallery viewer](https://martial-gautam.github.io/AppGallery/).
 
-Works today with apps that use `go_router`. Signed-in pages need Supabase.
-[action.yml](action.yml) lists every setting, such as `app-dir` for an app in a
-subfolder and `light-prefs` for an app with its own theme switch.
+To save the gallery on an `appgallery` branch, set `publish: "true"` and give the
+job `permissions: { contents: write }`. Download `gallery.zip` directly from
+that branch. The branch is public when the source repository is public.
 
 ## How it works
 
-Your app's real `main()` runs on GitHub's machine with a made-up world around
-it. Every request is answered on the spot with sample data built from your
-Supabase migrations, so nothing reaches your real backend. Each page opens in
-each state, everything on it is tapped, and whatever opens is photographed too.
-What could not be opened is listed in the gallery under "Needs a hand".
+Dependency resolution and compilation follow the project's normal Flutter build
+process. For capture, AppGallery runs your app's `main()` with the network
+disabled and with a separate process namespace. Generation stops if the runner
+can't provide that isolation. Use sample values for build-time defines.
 
-With an `llm-key`, the model you chose (Groq unless you set another) receives
-the start of your README, your table and column names, and the code that reads
-them. It makes the sample data once; later runs reuse it.
+AppGallery generates sample data from Supabase migrations when available and
+tries to capture discovered routes and popups. Coverage depends on the app and
+its dependencies. **Needs a hand** lists detected routes and popup call sites
+that could not be captured.
+
+Optional richer sample data requires an `llm-key`, which you can pass as
+`llm-key: ${{ secrets.GROQ_API_KEY }}`. Only enable this for code you trust to
+build with that key and when you are comfortable sending the start of your
+README, table and column names, and the code that reads them to the configured
+model provider. When branch publishing is enabled, later runs can reuse the
+saved fixtures.
 
 ## Work on AppGallery
 
 - `lib/` is the viewer, in Flutter web:
   `flutter build web --release --no-web-resources-cdn`
+  Serve `build/web/` with a local static server to try it.
 - `generator/` makes the pictures:
   `generator/make.sh <copy of an app> <output folder>`
+
+To deploy the viewer, set **Settings → Pages → Source** to **GitHub Actions**,
+then manually run the **Viewer** workflow on the default branch.
