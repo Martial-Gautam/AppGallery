@@ -52,11 +52,23 @@ String _join(String a, String b) {
 
 void main() {
   GalleryBinding();
+  WidgetsApp.debugAllowBannerOverride = false; // the app as people see it, without the DEBUG ribbon
   // Which line of the app opened a sheet or dialog, even one drawn by Flutter.
   FlutterMemoryAllocations.instance.addListener((e) {
-    if (e is! ObjectCreated || e.object is! PopupRoute) return;
-    final lines = RegExp('package:${env['APP_NAME']}/(\\S+?\\.dart):(\\d+)').allMatches('${StackTrace.current}');
+    if (e is! ObjectCreated) return;
+    final layer = e.object is ValueNotifier && '${e.object.runtimeType}'.contains('_OverlayEntryWidgetState');
+    if (e.object is! PopupRoute && !layer) return;
+    final stack = '${StackTrace.current}';
+    final lines = RegExp('package:${env['APP_NAME']}/(\\S+?\\.dart):(\\d+)').allMatches(stack);
     if (lines.isEmpty) return;
+    // A layer the app put on screen itself, such as a toast, and not one of a
+    // page or popup: the lines that called for it.
+    if (layer) {
+      if (!RegExp(r'package:flutter/src/(?!foundation/|widgets/overlay\.dart)').hasMatch(stack.substring(0, lines.first.start))) {
+        _toastFrom.addAll(lines.take(4).map((m) => 'lib/${m[1]}:${m[2]}'));
+      }
+      return;
+    }
     _openers[e.object] = 'lib/${lines.first[1]}:${lines.first[2]}';
     opened.add(_openers[e.object]!);
   });
@@ -314,6 +326,7 @@ void main() {
             perPlace.update(place(spot), (n) => n + 1, ifAbsent: () => 1);
             errors.clear();
             Future<Route<dynamic>?> press(_Spot s) async {
+              _toastFrom.clear();
               if (step > 0) await _fill(tester, on);
               if (s.element == null) {
                 await tester.binding.handlePopRoute();
@@ -331,7 +344,20 @@ void main() {
               return _popup(tester)?.$2;
             }
             try {
+              final already = _notice(tester);
               final top = await press(spot);
+              // A SnackBar, banner or toast: pictured before it goes, then
+              // taken away so it is in no later picture.
+              if (_notice(tester) case final n? when n != already) {
+                final about = _about(tester, null, inside: n);
+                final places = about['places'] = [..._toastFrom, ...about['places'] as List<String>];
+                if (kinds.add('notice ${places.take(8)}')) {
+                  final id = 'n${_hash(spot.key)}';
+                  found.add({'id': id, 'tap': spot.label, ...about, 'page': false, 'notice': true, 'shots': await shoot('${name}__$id')});
+                  save();
+                }
+                await _quiet(tester);
+              }
               if (top != null && top != on) {
                 opens.add(spot.key);
                 final about = _about(tester, top);
@@ -513,24 +539,59 @@ final _classes = {
 
 final _kinds = RegExp(r'(Sheet|Dialog|Screen|Page|Viewer|View|Menu|Picker|Popup|Card|Drawer|Panel|Form)$');
 
-/// A popup's name, its text, and the lines of code it came from.
-Map<String, Object?> _about(WidgetTester tester, Route<dynamic> route) {
+/// A popup's name, its text, and the lines of code it came from; or those of
+/// a notification, shown [inside] that element.
+Map<String, Object?> _about(WidgetTester tester, Route<dynamic>? route, {Element? inside}) {
   final places = <String>{}, texts = <String>[];
   String? name;
-  for (final scope in find.byWidgetPredicate((w) => w.runtimeType.toString().startsWith('_ModalScope<')).evaluate()) {
-    if (!identical((scope.widget as dynamic).route, route)) continue;
-    void look(Element e) {
-      if (places.length < 40) {
-        if (_place(e) case final p?) places.add(p);
-      }
-      final type = '${e.widget.runtimeType}'.split('<').first;
-      if (_classes.contains(type) && _kinds.hasMatch(type)) name ??= type;
-      if (e.widget case final RichText t) texts.add(t.text.toPlainText());
-      e.visitChildren(look);
+  void look(Element e) {
+    if (places.length < 40) {
+      if (_place(e) case final p?) places.add(p);
     }
-    look(scope);
+    final type = '${e.widget.runtimeType}'.split('<').first;
+    if (_classes.contains(type) && _kinds.hasMatch(type)) name ??= type;
+    if (e.widget case final RichText t) texts.add(t.text.toPlainText());
+    e.visitChildren(look);
   }
-  return {'name': name, 'places': {?_openers[route], ...places}.toList(), 'texts': texts, 'page': route is! PopupRoute};
+  if (inside != null) look(inside);
+  for (final scope in find.byWidgetPredicate((w) => w.runtimeType.toString().startsWith('_ModalScope<')).evaluate()) {
+    if (route != null && identical((scope.widget as dynamic).route, route)) look(scope);
+  }
+  return {'name': name, 'places': {if (route != null) ?_openers[route], ...places}.toList(), 'texts': texts, 'page': route is! PopupRoute};
+}
+
+/// The lines that called for each layer the app put on screen since the last tap.
+final _toastFrom = <String>{};
+
+/// A SnackBar or MaterialBanner shown by the app, or its own toast, if one is on screen.
+Element? _notice(WidgetTester tester) {
+  bool own(Element e) {
+    var mine = false, page = false;
+    void look(Element c) {
+      if ('${c.widget.runtimeType}'.startsWith('_ModalScope<')) page = true;
+      if (_place(c) != null) mine = true;
+      if (!page) c.visitChildren(look);
+    }
+    look(e);
+    return mine && !page;
+  }
+  return find.byWidgetPredicate((w) => switch (w) {
+    SnackBar(:final animation) || MaterialBanner(:final animation) => animation != null, // inline ones have none
+    _ => _toastFrom.isNotEmpty && '${w.runtimeType}' == '_OverlayEntryWidget',
+  }).evaluate().where((e) => e.widget is SnackBar || e.widget is MaterialBanner || own(e)).firstOrNull;
+}
+
+/// Takes notifications away: SnackBars and banners at once, toasts in their own time.
+Future<void> _quiet(WidgetTester tester) async {
+  for (final e in find.byType(ScaffoldMessenger).evaluate()) {
+    ((e as StatefulElement).state as ScaffoldMessengerState)
+      ..clearSnackBars()
+      ..clearMaterialBanners();
+  }
+  for (var i = 0; i < 10 && _notice(tester) != null; i++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+  _toastFrom.clear();
 }
 
 /// The line of the app each sheet or dialog was opened from, and all of them.

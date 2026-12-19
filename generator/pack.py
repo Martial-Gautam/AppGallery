@@ -4,6 +4,8 @@ import collections, hashlib, json, pathlib, re, sys, zipfile
 
 NAMES = {'full': 'Full', 'empty': 'Empty', 'loading': 'Loading', 'error': 'Error', 'offline': 'Offline', 'signedOut': 'Signed out'}
 
+LIMIT = 95e6 # bytes; publish.sh refuses 99 MB
+
 def slug(p): return 'root' if p == '/' else re.sub(r'[^A-Za-z0-9_.-]+', '_', p[1:].replace('/', '.'))
 
 def title(p):
@@ -16,6 +18,10 @@ def words(name):
     """_MemberSheet -> Member sheet."""
     return ' '.join(re.findall(r'[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+', name)).capitalize()
 
+def readable(text):
+    """Its words, without icons: an icon is a letter of an icon font, from Unicode's private area."""
+    return ' '.join(re.sub(r'[\ue000-\uf8ff]', '', text).split())
+
 def elsewhere(pop):
     """Its lines outside the file that opened it: a helper's own lines are in every sheet."""
     return [p for p in pop['places'] if p.split(':')[0] != pop['places'][0].split(':')[0]]
@@ -27,20 +33,23 @@ def problem(r):
     if s['errorWidgets']: return 'showed an error box'
     if s['colors'] <= 3 and not r['texts']: return 'was blank'
 
-OPENS = re.compile(r'\bshow(?:Dialog|AdaptiveDialog|ModalBottomSheet|GeneralDialog|Menu|DatePicker|DateRangePicker|TimePicker|Cupertino\w+|Search)\s*(?:<[^(]*>)?\(')
+OPENS = re.compile(r'\bshow(?:Dialog|AdaptiveDialog|ModalBottomSheet|GeneralDialog|Menu|DatePicker|DateRangePicker|TimePicker|Cupertino\w+|Search|SnackBar|MaterialBanner)\s*(?:<[^(]*>)?\(')
 
 # An app's own showMySheet(builder: ...) around one of those.
 HELPER = re.compile(r'^(?!Widget)\w[\w<>?, ]* (\w+)(?:<\w+>)?\(([^;{]*\{)?[^;{]*\bWidget(?:Builder)? \w+[^;{]*\)\s*(?:async\s*)?(?:\{.*?^\}|=>.*?;$)', re.M | re.S)
+
+# An app's own toast: a function that puts an OverlayEntry on screen.
+TOAST = re.compile(r'^\w[\w<>?, ]* (\w+)(?:<\w+>)?\(([^;{]*\{)?[^;{]*\)\s*(?:async\s*)?\{(?:(?!^\}).)*?\bOverlayEntry\s*\(.*?^\}', re.M | re.S)
 
 def call_sites(app):
     """Every place in the code that opens a popup: file -> [(first line, last line)]."""
     found = {}
     sources = {f: re.sub(r'(?<!:)//[^\n]*', '', f.read_text(errors='replace')) for f in sorted((app / 'lib').rglob('*.dart'))}
-    helpers = {f: {m[1] for m in HELPER.finditer(code) if OPENS.search(m[0])} for f, code in sources.items()}
+    helpers = {f: {m[1] for m in HELPER.finditer(code) if OPENS.search(m[0])} | {m[1] for m in TOAST.finditer(code)} for f, code in sources.items()}
     shared = {n for names in helpers.values() for n in names if n[0] != '_'}
     for f, code in sources.items():
         names = '|'.join(shared | helpers[f])
-        written = {m.start(1) for m in HELPER.finditer(code)}
+        written = {m.start(1) for m in [*HELPER.finditer(code), *TOAST.finditer(code)]}
         own = re.compile(rf"(?<![.\w])(?:{names})\s*(?:<[^(]*>)?\(") if names else None
         for m in [*OPENS.finditer(code), *(m for m in (own.finditer(code) if own else []) if m.start() not in written)]:
             depth, i = 1, m.end()
@@ -104,7 +113,8 @@ def main(out, app):
                 key = same_as.setdefault(json.dumps([pop['name'], pop['places'][:8], elsewhere(pop)[:3]]), (p, pop['id']))
                 if (key, run) in filled and key != (p, pop['id']): continue
                 filled.add((key, run))
-                one = popups.setdefault(key, dict(name=pop['name'], tap=pop.get('tap', ''), page=pop['page'], shots=[]))
+                one = popups.setdefault(key, dict(name=pop['name'], tap=pop.get('tap', ''), page=pop['page'], notice=pop.get('notice', False),
+                                                  text=next((t for t in map(readable, pop['texts']) if t), ''), shots=[]))
                 one['shots'] += take(pop['shots'])
         if shots: pages.append(dict(id=slug(p), title=title(p), route=p, group='Screens', shots=shots))
         # A page only for people who are signed out is complete without the rest.
@@ -117,10 +127,10 @@ def main(out, app):
     pops, used = [], collections.Counter()
     for (p, i), s in popups.items():
         if not s['shots']: continue
-        name = words(s['name']) if s['name'] else f"{words(p.split('.')[1]) if p in direct else title(p)}: {label}" if (label := re.sub(r'\bicon \S+|[-]', '', s['tap']).strip()[:40]) else words(p.split('.')[-1]) if p in direct else f'{title(p)} popup'
+        name = s['text'][:40] if s['notice'] and s['text'] else words(s['name']) if s['name'] else f"{words(p.split('.')[1]) if p in direct else title(p)}: {label}" if (label := re.sub(r'\bicon \S+|[-]', '', s['tap']).strip()[:40]) else words(p.split('.')[-1]) if p in direct else f'{title(p)} popup'
         used[name] += 1
         pops.append(dict(id=f'{slug(p)}__{i}', title=name + (f' {used[name]}' if used[name] > 1 else ''), route=re.sub(r'^\+\d+\.+', '', p),
-                         group='Pages without a route' if s['page'] else 'Popups', shots=s['shots']))
+                         group='Notifications' if s['notice'] else 'Pages without a route' if s['page'] else 'Popups', shots=s['shots']))
 
     sites, opened = call_sites(app), 0
     lines = collections.defaultdict(set)
@@ -135,15 +145,25 @@ def main(out, app):
     spec = (app / 'pubspec.yaml').read_text()
     field = lambda k: (re.search(rf'^{k}: *["\']?([^\s"\'#]+)', spec, re.M) or ['', ''])[1]
     target = out / 'gallery.zip'
-    with zipfile.ZipFile(target, 'w') as z:
-        z.writestr('gallery.json', json.dumps(dict(app=dict(name=field('name').replace('_', ' ').capitalize(), version=field('version').split('+')[0]),
-                   screens=pages + pops, coverage=dict(rendered=len(pages), needsHelp=help_)), indent=1), zipfile.ZIP_DEFLATED)
-        for name, f in files.items(): z.write(f, name)
-    print(f'{len(pages)} of {len(paths)} pages, {len(pops)} popups, {opened} of {total} places that open one, '
-          f'{len(files)} pictures, {target.stat().st_size / 1e6:.1f} MB')
+    def write(screens):
+        used = {s['file'] for x in screens for s in x['shots']}
+        with zipfile.ZipFile(target, 'w') as z:
+            z.writestr('gallery.json', json.dumps(dict(app=dict(name=field('name').replace('_', ' ').capitalize(), version=field('version').split('+')[0]),
+                       screens=screens, coverage=dict(rendered=len(pages), needsHelp=help_)), indent=1), zipfile.ZIP_DEFLATED)
+            for name in used: z.write(files[name], name)
+        return len(used)
+    pictures = write(pages + pops)
+    # GitHub keeps no file over 100 MB, so a gallery that big keeps one size.
+    if target.stat().st_size > LIMIT:
+        size = lambda s: (s['width'], s['height'], s['textScale'])
+        first = collections.Counter(size(s) for x in pages + pops for s in x['shots']).most_common(1)[0][0]
+        pictures = write([y for x in pages + pops if (y := dict(x, shots=[s for s in x['shots'] if size(s) == first]))['shots']])
+        print('::warning::The gallery was too big for GitHub, so it has one size only. Give fewer sizes in "sizes" to keep more.')
+    print(f'{len(pages)} of {len(paths)} pages, {len(pops)} popups and notifications, {opened} of {total} places that open one, '
+          f'{pictures} pictures, {target.stat().st_size / 1e6:.1f} MB')
     if one_theme: print(f'one theme only ({themes[""]}): light and dark look the same. If the app stores its own theme choice, set light-prefs.')
-    if len(pages) < len(paths) / 2: sys.exit('::error::Fewer than half of the pages opened, so this gallery is not saved.')
     for h in help_: print(' ', h['screen'], '|', h['reason'])
+    if len(pages) < len(paths) / 2: sys.exit('::error::Fewer than half of the pages opened, so this gallery is not saved. The list above says what each page did instead.')
 
 if __name__ == '__main__':
     if len(sys.argv) < 3:  # self-check
@@ -154,5 +174,26 @@ if __name__ == '__main__':
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / 'lib').mkdir(); (pathlib.Path(d) / 'lib/a.dart').write_text('Future<T?> mySheet<T>(BuildContext c, {required WidgetBuilder builder}) {\n  return showDialog<T>(context: c, builder: builder);\n}\nvoid a(c) async {\n  await mySheet<int>(c, builder: x);\n}\nfinal b = () => mySheet(c, builder: x);\n')
             assert call_sites(pathlib.Path(d)) == {'lib/a.dart': [(2, 2), (5, 5), (7, 7)]}, call_sites(pathlib.Path(d))
+        # A SnackBar and an app's own toast count as places, and a pictured one is a notification of its page.
+        with tempfile.TemporaryDirectory() as d:
+            app, out = pathlib.Path(d) / 'app', pathlib.Path(d) / 'out'
+            (app / 'lib').mkdir(parents=True); (out / 'full').mkdir(parents=True)
+            (app / 'pubspec.yaml').write_text('name: demo\nversion: 1.0.0+1\n')
+            (app / 'lib/t.dart').write_text('void showToast(\n  BuildContext c, {\n  required String title,\n}) {\n  Overlay.of(c).insert(OverlayEntry(builder: (_) => Text(title)));\n}\n')
+            (app / 'lib/b.dart').write_text('void b(c) {\n  ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(\'Saved\')));\n  showToast(c, title: \'Hi\');\n}\n')
+            assert call_sites(app) == {'lib/b.dart': [(2, 2), (3, 3)]}, call_sites(app)
+            (out / 'paths.txt').write_text('/')
+            shot = lambda f: dict(view='412x915x1', file=f, colors=9, bright=0.5, errorWidgets=0, errors=[])
+            for f in ('root@412x915x1.png', 'root__n1@412x915x1.png', 'root__n1@360x640x1.png'): (out / 'full' / f).write_bytes(b'png')
+            (out / 'full/root.json').write_text(json.dumps(dict(path='/', landed='/', target='/', home='/', texts=['Home'], shots=[shot('root@412x915x1.png')], popups=[
+                dict(id='n1', tap='Save', name=None, places=['lib/t.dart:5', 'lib/b.dart:3'], texts=['', '\ue876', 'Hi  there'], page=False, notice=True,
+                     shots=[shot('root__n1@412x915x1.png'), dict(shot('root__n1@360x640x1.png'), view='360x640x1')])])))
+            main(out, app)
+            g = json.loads(zipfile.ZipFile(out / 'gallery.zip').read('gallery.json'))
+            assert [(s['title'], s['route'], s['group']) for s in g['screens']] == [('Start', '/', 'Screens'), ('Hi there', '/', 'Notifications')], g['screens']
+            assert g['coverage']['needsHelp'] == [dict(screen='Popups in b.dart', reason='did not open: line 2')], g['coverage']
+            LIMIT = 0  # too big: one size is kept
+            main(out, app)
+            assert len(zipfile.ZipFile(out / 'gallery.zip').namelist()) == 3
         print('self-check ok'); sys.exit()
     main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))

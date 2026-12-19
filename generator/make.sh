@@ -18,6 +18,9 @@ key=${LLM_KEY:-}; unset LLM_KEY # kept from the app while it runs; its build sti
 [ -n "${LIGHT_PREFS:-}" ] || LIGHT_PREFS=$PREFS
 export PREFS
 stop() { echo "::error::$*"; exit 1; }
+# ponytail: a fixed 70 minutes, so the gallery is saved within the 90 the
+# connect page's workflow allows; a setting when someone needs longer.
+export END=$(($(date +%s) + 70 * 60))
 
 APP=$(sed -nE 's/^name: *"?([a-z0-9_]+).*/\1/p' pubspec.yaml); export APP_NAME=$APP # flutter_test needs it
 [ -n "$APP" ] || stop "No pubspec.yaml with a name in $PWD. Is this the app's folder?"
@@ -65,6 +68,13 @@ since() { # since <package> <version>: whether the app uses that version or a la
 { # the phone: what it remembers, such as the sign-in, and whether it is online
   wifi=; since connectivity_plus_platform_interface 2.0.0 && wifi=1
   later=; since shared_preferences_platform_interface 2.4.0 && later=1
+  # Firebase starts with no app made yet, so the app's own options make the
+  # first. ponytail: before 4.4.3 there are no test helpers, so those apps still
+  # stop at Firebase.initializeApp.
+  fire=; since firebase_core_platform_interface 4.4.3 && fire=firebase_core_platform_interface up=setup
+  since firebase_core_platform_interface 5.3.1 && fire=test
+  since firebase_core_platform_interface 6.0.0 && up=setUp
+  [ -z "$fire" ] || echo "import 'package:firebase_core_platform_interface/$fire.dart' show MockFirebaseApp, TestFirebaseCoreHostApi;"
   has supabase_flutter && echo "import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;"
   has crypto && echo "import 'dart:convert';
 import 'package:crypto/crypto.dart';"
@@ -87,8 +97,17 @@ class _Phone extends ConnectivityPlatform {
   Stream<List<ConnectivityResult>> get onConnectivityChanged => _changes.stream;
 }
 DART
+  [ -z "$fire" ] || cat <<'DART'
+class _Firebase extends MockFirebaseApp {
+  @override
+  initializeCore() async => [];
+  @override
+  initializeApp(name, options) async => (await super.initializeApp(name, options))..options = options;
+}
+DART
   echo 'void store(Map<String, Object> values, {required bool Function() online}) {'
   [ -z "$wifi" ] || echo '  ConnectivityPlatform.instance = _Phone(online);'
+  [ -z "$fire" ] || echo "  TestFirebaseCoreHostApi.$up(_Firebase());"
   has shared_preferences && echo '  SharedPreferences.setMockInitialValues(values);'
   [ -z "$later" ] || echo '  SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData(values);'
   echo '}
@@ -143,10 +162,11 @@ visit() { # visit <folder> <state> <route>
   local f=$OUT/$1/$name rc=0
   [ -f "$f.json" ] && return
   mkdir -p "$OUT/$1"
+  [ "$(date +%s)" -lt "$END" ] || { echo "{\"path\":\"$3\",\"failed\":124}" >"$f.json"; return; } # out of time
   go() { # up to six goes: a page left half tapped goes on where it stopped
     for _ in 1 2 3 4 5 6; do
       page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?
-      [ -f "$f.json" ] && grep -q '"done":false' "$f.json" || break
+      [ -f "$f.json" ] && grep -q '"done":false' "$f.json" && [ "$(date +%s)" -lt "$END" ] || break
     done
   }
   go "$@"
@@ -196,6 +216,7 @@ run() { # run <folder> <state>, with VIEWS and THEME set
   while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/${LIST:-paths.txt}" |
     SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -0 -P "$PARALLEL" -n 3 bash -c 'visit "$0" "$1" "$2"'
   echo "$1${LIST:+, straight from the code}: $((SECONDS - from)) s"
+  [ "$(date +%s)" -lt "$END" ] || echo "::warning::Out of time: $1 has only the pages made so far. Give fewer sizes in 'sizes' for a whole gallery."
 }
 if [ -n "$key" ] && [ -n "$MIGRATIONS" ]; then
   # One quick look to learn which data the app asks for, then make that data.
