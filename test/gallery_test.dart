@@ -79,6 +79,30 @@ void main() {
     expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
   });
 
+  testWidgets('walks from a screen into what it opens and back', (tester) async {
+    final g = Gallery.open(zip({
+      'app': {'name': 'Demo', 'version': '1.0'},
+      'screens': [
+        {'title': 'Home', 'route': '/home', 'group': 'Screens', 'shots': [shot('Full')]},
+        {'title': 'Feed', 'route': '/feed', 'group': 'Screens', 'shots': [shot('Full')]},
+        {'title': 'Share sheet', 'route': '/home', 'group': 'Popups', 'shots': [shot('Full')]},
+        {'title': 'Saved', 'route': '/home', 'group': 'Notifications', 'shots': [shot('Full')]},
+      ],
+    }));
+    expect(g.opensFrom(g.screens[0]).map((s) => s.title), ['Share sheet', 'Saved']);
+    expect(g.openedFrom(g.screens[2])?.title, 'Home');
+    await tester.pumpWidget(MaterialApp(home: ScreenPage(g, g.screens, 0, g.firstLook)));
+    expect(find.text('Opens from here (2)'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Open Share sheet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share sheet'), findsOneWidget); // its title, at the top
+    expect(find.widgetWithText(TextButton, 'Home'), findsOneWidget); // the trail
+    await tester.tap(find.widgetWithText(TextButton, 'Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opens from here (2)'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Home'), findsNothing);
+  });
+
   for (final size in const [Size(360, 640), Size(1280, 800)]) {
     testWidgets('browse at ${size.width.toInt()} wide', (tester) async {
       tester.view.physicalSize = size;

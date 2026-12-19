@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#D5D8D8",
     "theme_color": "#D5D8D8",
-    "description": "See every screen of your app, in every state and size.",
+    "description": "Walk through every screen, popup and sheet of your Flutter app, in every state, size and theme.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

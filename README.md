@@ -1,54 +1,58 @@
 # AppGallery
 
-Browse captured Flutter pages, sheets, and dialogs like a phone gallery. Compare
-states such as full, empty, loading, error, offline, and signed out. Available
-captures can also include different sizes, text scales, and themes.
+Walk through every screen of your Flutter app: each page, popup, sheet, dialog
+and notification, in every state (full, empty, loading, error, offline, signed
+out), at several sizes, in light and dark, and with large text. From any
+screen, step into what it opens and back again.
 
-The generator runs in your GitHub Actions workflow. The static viewer reads
-the gallery ZIP in your browser tab.
+The pictures are made on your own GitHub runner and saved in your own repo. The
+viewer is a static page: it talks to GitHub only, and your token stays in the
+browser tab.
 
 ## Make a gallery of your app
 
-AppGallery supports Flutter apps using `go_router`. Simulated signed-in
-states require Supabase. Use a trusted app repository and a GitHub-hosted Ubuntu
-runner. See [Action inputs](action.yml) for options such as `app-dir` and
-`light-prefs`.
+1. Open the [AppGallery viewer](https://martial-gautam.github.io/AppGallery/)
+   and enter your repo. Add a token for a private repo, or to let the viewer
+   set things up. The **Make a token** link opens GitHub with the right
+   permissions filled in.
+2. Select **Set up**. The viewer adds `.github/workflows/appgallery.yml` to your
+   default branch and starts it. A run takes 5 to 40 minutes.
+3. When the run finishes, the viewer opens the gallery. Later, enter the repo
+   again to open the newest gallery.
 
-The example uses the `v0.2.0` beta tag. Before the tag and hosted viewer are
-available, use a commit SHA from a branch containing the Action and build the
-viewer locally.
+To see the viewer first, select **Try a sample**. It opens a gallery of
+[Wardline](https://github.com/NikodemJachec99/Wardline), an MIT-licensed
+Flutter app.
 
-Add `.github/workflows/appgallery.yml` to your repository's default branch,
-then select **Run workflow** on its Actions page.
+AppGallery supports Flutter apps that use `go_router`. Simulated signed-in
+states need Supabase. Use it on a repository you trust, with a GitHub-hosted
+Ubuntu runner.
+
+### Add the workflow yourself
 
 ```yaml
 name: AppGallery
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write # saves the gallery on the "appgallery" branch
 jobs:
   gallery:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - id: appgallery
-        uses: Martial-Gautam/AppGallery@v0.2.0
-        with:
-          publish: "false"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: appgallery
-          path: ${{ steps.appgallery.outputs.gallery }}
-          if-no-files-found: error
+      - uses: Martial-Gautam/AppGallery@v0.2.0
+        # with:
+        #   app-dir: app # when pubspec.yaml is in a subfolder
 ```
 
-Download the **appgallery** artifact from the finished workflow, extract
-`gallery.zip`, and open it in the [AppGallery viewer](https://martial-gautam.github.io/AppGallery/).
-
-To save the gallery on an `appgallery` branch, set `publish: "true"` and give the
-job `permissions: { contents: write }`. Download `gallery.zip` directly from
-that branch. The branch is public when the source repository is public.
+Run it from the repo's Actions page, then enter the repo in the viewer.
+[action.yml](action.yml) lists every input, such as `app-dir` and
+`light-prefs`. The `appgallery` branch is public when the repo is public. To
+keep the gallery as a workflow artifact instead, set `publish: "false"`,
+upload `${{ steps.<id>.outputs.gallery }}` with `actions/upload-artifact`, and
+drop the downloaded `gallery.zip` on the viewer.
 
 ## How it works
 

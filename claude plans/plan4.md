@@ -84,9 +84,25 @@ screen by screen, like a time machine.
 
 ## Progress
 
-- [ ] 1 Ship plans 2 and 3
+- [x] 1 Ship plans 2 and 3: `660e605`, plus the MIT licence `add6ce0`.
+  Hosted run 50484801413 is green with isolation required, which closes
+  plan 2's last box.
 - [ ] 2 Connect GitHub
+  - [x] `lib/github.dart`: reads `owner/repo` or a link, fetches the gallery,
+    reads the latest run, and sets up. Setup finds the go_router app folder,
+    commits the workflow and starts it. `lib/fetch.dart` uses the browser's
+    fetch. 9 client tests with a fake GitHub.
+  - [x] CSP: `connect-src 'self' https://api.github.com`.
+  - [x] A sample gallery is on this repo's `appgallery` branch (Wardline, from
+    CI run 50484801413). Fetched with no token, as the viewer would: 200
+    straight away, `Access-Control-Allow-Origin: *`, 9.98 MB.
+  - [x] README leads with connect, then Set up, with the YAML as the fallback.
+  - [x] Connect page (`lib/connect.dart`, UI agent): Open, Set up, run progress, copy-YAML fallback, Try a sample, drop a zip. 29 tests pass, analyze is clean, and the web build works. Live in headless Chrome against api.github.com, Try a sample opened Wardline; the only outside requests were the preflight and the GET.
 - [ ] 3 Walk the flow
-- [ ] 4 Notifications
-- [ ] 5 Look and feel
+  - [x] `Gallery.opensFrom` / `openedFrom` follow each popup's `route`. In the
+    large view: "Opens from here", "Opened from …", a trail with Backspace to
+    step back, and "opens N" on tiles. Widget test added.
+  - [x] Tiles show "opens N" on the live sample; the trail is checked in headless Chrome by the UI agent.
+- [ ] 4 Notifications: `b82ab2d` captures SnackBars, banners and toasts. The hosted run 50489834123 still needs checking; Wardline has toasts only.
+- [x] 5 Look and feel: new icons, a social card, OG tags, and viewer polish (wide windows get a side panel).
 - [ ] 6 Release gate

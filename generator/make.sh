@@ -157,12 +157,14 @@ page() { # page <state> <route> <name> <seconds>
     --packages="$PACKAGES" \
     --flutter-assets-dir=build/flutter_assets build/flutter_assets/kernel_blob.bin
 }
+failed() { python3 -c 'import json,sys; print(json.dumps({"path": sys.argv[1], "failed": int(sys.argv[2])}))' "$1" "$2"; } # a route may hold any character
+export -f failed
 visit() { # visit <folder> <state> <route>
   local name; name=$([ "$3" = / ] && echo root || echo "${3#/}" | tr / . | sed -E 's/[^A-Za-z0-9_.-]+/_/g')
   local f=$OUT/$1/$name rc=0
   [ -f "$f.json" ] && return
   mkdir -p "$OUT/$1"
-  [ "$(date +%s)" -lt "$END" ] || { echo "{\"path\":\"$3\",\"failed\":124}" >"$f.json"; return; } # out of time
+  [ "$(date +%s)" -lt "$END" ] || { failed "$3" 124 >"$f.json"; return; } # out of time
   go() { # up to six goes: a page left half tapped goes on where it stopped
     for _ in 1 2 3 4 5 6; do
       page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?
@@ -181,7 +183,7 @@ visit() { # visit <folder> <state> <route>
     done
     if grep -q '"reached":true' "$f.json" 2>/dev/null; then rm "$f.first"; else mv "$f.first" "$f.json"; fi
   fi
-  [ -f "$f.json" ] || echo "{\"path\":\"$3\",\"failed\":$rc}" >"$f.json"
+  [ -f "$f.json" ] || failed "$3" "$rc" >"$f.json"
 }
 export -f page visit
 # Every on/off feature switch in the code is turned on, or its pages stay

@@ -38,3 +38,6 @@ void listenForDrops({
     if (file != null) opened(_read(file));
   }).toJS;
 }
+
+/// Opens [url] in a new tab, without giving it a handle on this one.
+void openLink(Uri url) => web.window.open(url.toString(), '_blank', 'noopener');

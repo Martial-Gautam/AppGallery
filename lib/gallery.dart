@@ -70,6 +70,15 @@ class Gallery {
       ...s.shots.map((s) => s.look),
   };
 
+  /// What [s] opens: popups, notifications and pages without a route record the
+  /// page they came from as their route.
+  List<Screen> opensFrom(Screen s) =>
+      s.group != 'Screens' ? const [] : [for (final o in screens) if (o.group != 'Screens' && o.route == s.route) o];
+
+  /// The page [s] was opened from, when it is a popup.
+  Screen? openedFrom(Screen s) =>
+      s.group == 'Screens' ? null : screens.where((o) => o.group == 'Screens' && o.route == s.route).firstOrNull;
+
   /// Full is the state that shows a screen best, so it opens first.
   Look get firstLook =>
       looks.where((l) => l.state == 'Full').firstOrNull ?? looks.first;

@@ -4,16 +4,26 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
-  <!-- The page may talk to its own files only, so an opened gallery cannot leave the browser. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; font-src 'self'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'none'">
+  <!-- The page may talk to its own files and to GitHub's API only, so an opened gallery cannot leave the browser. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.github.com; img-src 'self' blob: data:; font-src 'self'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="See every screen of your app, in every state and size.">
+  <meta name="description" content="Walk through every screen, popup and sheet of your Flutter app, in every state, size and theme. Pictures are made by a GitHub Action in your own repo.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AppGallery: walk through every screen of your app">
+  <meta property="og:description" content="Every screen, popup and sheet of your Flutter app, in every state, size and theme, made by a GitHub Action in your own repo.">
+  <meta property="og:url" content="https://martial-gautam.github.io/AppGallery/">
+  <meta property="og:image" content="https://martial-gautam.github.io/AppGallery/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AppGallery: a row of app screens stepping forward, the front one opening a sheet.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#D5D8D8">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="AppGallery">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
 
   <title>AppGallery</title>
   <link rel="manifest" href="manifest.json">

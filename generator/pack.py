@@ -157,8 +157,10 @@ def main(out, app):
     if target.stat().st_size > LIMIT:
         size = lambda s: (s['width'], s['height'], s['textScale'])
         first = collections.Counter(size(s) for x in pages + pops for s in x['shots']).most_common(1)[0][0]
-        pictures = write([y for x in pages + pops if (y := dict(x, shots=[s for s in x['shots'] if size(s) == first]))['shots']])
+        # A screen without that size keeps its own first size, so none goes missing.
+        pictures = write([dict(x, shots=[s for s in x['shots'] if size(s) == (first if any(size(t) == first for t in x['shots']) else size(x['shots'][0]))]) for x in pages + pops])
         print('::warning::The gallery was too big for GitHub, so it has one size only. Give fewer sizes in "sizes" to keep more.')
+        if target.stat().st_size > LIMIT: sys.exit('::error::The gallery is too big for GitHub even at one size. Set "sizes" to one size.')
     print(f'{len(pages)} of {len(paths)} pages, {len(pops)} popups and notifications, {opened} of {total} places that open one, '
           f'{pictures} pictures, {target.stat().st_size / 1e6:.1f} MB')
     if one_theme: print(f'one theme only ({themes[""]}): light and dark look the same. If the app stores its own theme choice, set light-prefs.')
@@ -192,8 +194,9 @@ if __name__ == '__main__':
             g = json.loads(zipfile.ZipFile(out / 'gallery.zip').read('gallery.json'))
             assert [(s['title'], s['route'], s['group']) for s in g['screens']] == [('Start', '/', 'Screens'), ('Hi there', '/', 'Notifications')], g['screens']
             assert g['coverage']['needsHelp'] == [dict(screen='Popups in b.dart', reason='did not open: line 2')], g['coverage']
-            LIMIT = 0  # too big: one size is kept
+            LIMIT = (out / 'gallery.zip').stat().st_size - 1  # too big: one size is kept
             main(out, app)
             assert len(zipfile.ZipFile(out / 'gallery.zip').namelist()) == 3
+            LIMIT = 1e9
         print('self-check ok'); sys.exit()
     main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
