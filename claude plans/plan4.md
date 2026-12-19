@@ -103,6 +103,13 @@ screen by screen, like a time machine.
     large view: "Opens from here", "Opened from …", a trail with Backspace to
     step back, and "opens N" on tiles. Widget test added.
   - [x] Tiles show "opens N" on the live sample; the trail is checked in headless Chrome by the UI agent.
-- [ ] 4 Notifications: `b82ab2d` captures SnackBars, banners and toasts. The hosted run 50489834123 still needs checking; Wardline has toasts only.
+- [x] 4 Notifications: `b82ab2d`. Hosted runs 50489834123 and 50491249023 are green. Wardline's gallery now has 2 notifications (its own toasts, from `/admin`), each pictured while showing. SnackBar and banner capture is proven on a local test app only, since Wardline has neither.
 - [x] 5 Look and feel: new icons, a social card, OG tags, and viewer polish (wide windows get a side panel).
-- [ ] 6 Release gate
+- [x] 6 Release gate (2026-12-19): MIT licence; `main` fast-forwarded to
+  `5525c57`; tag `v0.2.0`; Pages built by Actions; Viewer run 50511732085
+  deployed. https://martial-gautam.github.io/AppGallery/ serves the
+  `connect-src 'self' https://api.github.com` policy. In headless Chrome, Try
+  a sample opened the gallery, and History showed "Opens from here (2)". The
+  only outside requests went to api.github.com. The sample branch holds the
+  gallery from run 50491249023.
+- [ ] Set up end to end on a real repo (only tested against a fake GitHub).
