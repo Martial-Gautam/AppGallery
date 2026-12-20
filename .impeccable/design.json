@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T00:00:00Z",
+  "title": "Design System: Screenwalk",
+  "extensions": {
+    "colorMeta": {
+      "vellum": { "role": "neutral", "displayName": "Vellum", "canonical": "oklch(95.2% 0.006 128.5)", "tonalRamp": ["#0a0c09", "#242623", "#41433f", "#60625e", "#81837f", "#a4a6a2", "#c8cac6", "#edefeb"] },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "oklch(98.1% 0.004 121.6)", "tonalRamp": ["#0b0b0a", "#252523", "#414240", "#61625f", "#828380", "#a4a5a3", "#c8c9c7", "#eeefec"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "oklch(26.6% 0.009 248.2)", "tonalRamp": ["#090b0e", "#222629", "#3e4347", "#5d6266", "#7e8388", "#a1a6ab", "#c6cacd", "#edeff0"] },
+      "graphite": { "role": "neutral", "displayName": "Graphite", "canonical": "oklch(43.1% 0.013 243.9)", "tonalRamp": ["#090c0e", "#21262a", "#3c4348", "#5b6268", "#7c838a", "#9fa6ac", "#c5cace", "#edeff0"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "oklch(80.4% 0.010 232.4)", "tonalRamp": ["#080c0e", "#212629", "#3d4346", "#5c6266", "#7d8387", "#9fa6aa", "#c4cace", "#edeff0"] },
+      "redline": { "role": "primary", "displayName": "Redline", "canonical": "oklch(54.3% 0.195 25.1)", "tonalRamp": ["#290000", "#5a0000", "#8b0000", "#b60b1e", "#dc4644", "#f87871", "#ffada5", "#ffe6e2"] },
+      "redline-deep": { "role": "primary", "displayName": "Deep Redline", "canonical": "oklch(47.0% 0.169 25.2)", "tonalRamp": ["#250000", "#540000", "#82000c", "#ad282b", "#d2534e", "#ee8079", "#ffb2aa", "#ffe7e4"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The hero headline in the title block only." },
+      "headline": { "displayName": "Headline", "purpose": "One sheet-head title per sheet." },
+      "title": { "displayName": "Title", "purpose": "Step and note headings." },
+      "body": { "displayName": "Body", "purpose": "All reading text, 46-52ch." },
+      "label": { "displayName": "Label", "purpose": "Uppercase sheet, detail, figure, tab and row identifiers; form labels; nav links. Never a kicker." },
+      "action": { "displayName": "Action", "purpose": "Primary button lettering." },
+      "mono": { "displayName": "Mono", "purpose": "Workflow YAML and inline code." }
+    },
+    "shadows": [
+      { "name": "print-lift", "value": "0 22px 40px -28px rgb(34 38 42 / .5)", "purpose": "Under screenshots on elevations and the flow plan." },
+      { "name": "print-lift-hover", "value": "0 22px 32px -22px rgb(34 38 42 / .6)", "purpose": "Set thumbnails on hover, with a 4px rise." },
+      { "name": "bubble-halo", "value": "0 0 0 6px #eef0ec, 0 26px 48px -26px rgb(34 38 42 / .55)", "purpose": "Cuts the detail bubble out of the linework and lifts it." },
+      { "name": "redline-glow", "value": "0 14px 28px -18px rgb(200 40 46 / .9)", "purpose": "Under the primary action." },
+      { "name": "redline-glow-hover", "value": "0 18px 32px -18px rgb(165 31 36 / .95)", "purpose": "Primary action hover." },
+      { "name": "focus-halo", "value": "0 0 0 3px rgb(200 40 46 / .25)", "purpose": "Repo field row while focused." }
+    ],
+    "motion": [
+      { "name": "ease-draft", "value": "cubic-bezier(.16, 1, .3, 1)", "purpose": "The single easing for every transition." },
+      { "name": "leader-draw", "value": "stroke-dashoffset 1.1s ease-draft", "purpose": "Leader lines draw when their sheet is 35% in view." },
+      { "name": "bubble-open", "value": "clip-path .9s ease-draft .55s", "purpose": "Detail bubble and caption open after the leader lands." },
+      { "name": "child-enter", "value": "opacity .6s, transform .8s ease-draft; delays .5s / .75s", "purpose": "Flow children slide in 14px from the left." },
+      { "name": "strip-swap", "value": "opacity/filter .35s, transform .5s ease-draft; 220ms swap", "purpose": "State strip blurs out and back when a tab changes." },
+      { "name": "nav-underline", "value": "background-size .5s ease-draft", "purpose": "Redline underline draws in on nav hover." },
+      { "name": "reduced-motion", "value": "all transition durations and delays 0s", "purpose": "prefers-reduced-motion: reduce." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "520px" },
+      { "name": "md", "value": "900px" },
+      { "name": "lg", "value": "1100px" }
+    ],
+    "flutterViewer": {
+      "source": "lib/style.dart (Tones)",
+      "mapping": { "table": "vellum", "paper": "paper", "ink": "ink", "soft": "graphite", "marker": "redline" },
+      "divergent": {
+        "sheet": "#E3E6E1 (no site counterpart; progress track)",
+        "edge": "#A7AEB2 (site hairline is #b9c0c4; used as viewer input border, about 2.1:1 on paper, below 3:1 non-text contrast)",
+        "alert": "#9E1B1F (site redline-deep is #a51f24)",
+        "radius": "4px on buttons and inputs (site is square)",
+        "fonts": "Roboto and RobotoCondensed (site is National Park and Work Sans)"
+      }
+    },
+    "provenance": {
+      "policy": "Every shipping raster is a real capture or a render of an authored vector. There is no generated imagery.",
+      "files": [
+        { "path": "site/shots/*.webp", "origin": "Real screenshots of the Wardline sample gallery (MIT Flutter app, fictional data), made by Screenwalk's own CI run (PRODUCT.md: run 50491249023). These are 560x1244 and 360x800 WebP derivatives of the CI PNGs; the conversion step is not in the repo." },
+        { "path": "site/brand/favicon-32.png", "origin": "Rendered from authored SVG mark via headless Chrome." },
+        { "path": "site/brand/icon-180.png", "origin": "Rendered from authored SVG mark via headless Chrome." },
+        { "path": "site/brand/icon-192.png", "origin": "Rendered from authored SVG mark via headless Chrome." },
+        { "path": "site/brand/icon-512.png", "origin": "Rendered from authored SVG mark via headless Chrome." },
+        { "path": "site/brand/social.png", "origin": "1200x630, rendered from an HTML social card via headless Chrome. The card's source HTML is not in the repo." },
+        { "path": "web/favicon.png", "origin": "Byte-identical to site/brand/favicon-32.png." },
+        { "path": "web/icons/Icon-192.png", "origin": "Byte-identical to site/brand/icon-192.png." },
+        { "path": "web/icons/Icon-512.png", "origin": "Byte-identical to site/brand/icon-512.png." },
+        { "path": "web/icons/Icon-maskable-192.png", "origin": "Rendered from authored SVG mark via headless Chrome (as stated by owner; no matching brand file)." },
+        { "path": "web/icons/Icon-maskable-512.png", "origin": "Rendered from authored SVG mark via headless Chrome (as stated by owner; no matching brand file)." }
+      ],
+      "vectors": ["site/brand/mark.svg", "site/brand/favicon.svg", "site/brand/wordmark.svg", "site/brand/lockup.svg", "site/brand/lockup-reversed.svg"],
+      "fonts": ["site/fonts/NationalPark-*.woff2 (OFL)", "site/fonts/WorkSans-*.woff2 (OFL)"]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one redline action per view: Try the sample.",
+      "html": "<a class=\"ds-go\" href=\"#\">Try the sample<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12h15M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-go { display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 0 22px; background: #c8282e; color: #fff; font: 700 1.2rem/1 \"National Park\", \"Work Sans\", sans-serif; letter-spacing: -.01em; text-decoration: none; box-shadow: 0 14px 28px -18px rgb(200 40 46 / .9); transition: background-color .25s, box-shadow .4s cubic-bezier(.16,1,.3,1); } .ds-go svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; transition: transform .45s cubic-bezier(.16,1,.3,1); } .ds-go:hover { background: #a51f24; box-shadow: 0 18px 32px -18px rgb(165 31 36 / .95); } .ds-go:hover svg { transform: translateX(5px); } .ds-go:active { transform: translateY(1px); } .ds-go:focus-visible { outline: 2px solid #c8282e; outline-offset: 3px; }"
+    },
+    {
+      "name": "Repo Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Single ink-bordered row: borderless input with an attached Open button.",
+      "html": "<form class=\"ds-repo\"><label for=\"ds-r\">Or open your GitHub repo</label><div class=\"ds-row\"><input id=\"ds-r\" placeholder=\"owner/name\"><button type=\"submit\">Open</button></div></form>",
+      "css": ".ds-repo label { display: block; font: 700 .72rem/1 \"National Park\", sans-serif; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px; color: #22262a; } .ds-row { display: flex; border: 1.5px solid #22262a; background: #eef0ec; transition: box-shadow .3s; } .ds-row:focus-within { box-shadow: 0 0 0 3px rgb(200 40 46 / .25); } .ds-row input { flex: 1; min-width: 0; border: 0; background: transparent; font: 400 1rem \"Work Sans\", system-ui, sans-serif; color: #22262a; padding: 13px 12px; outline: 0; caret-color: #c8282e; } .ds-row input::placeholder { color: #5c6368; } .ds-row button { border: 0; border-left: 1.5px solid #22262a; background: #f8f9f6; color: #22262a; font: 700 .95rem \"National Park\", sans-serif; padding: 0 18px; cursor: pointer; transition: background-color .2s, color .2s; } .ds-row button:hover { background: #22262a; color: #f8f9f6; } .ds-row button:focus-visible { outline: 2px solid #c8282e; outline-offset: 3px; }"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Mark, wordmark and tracked uppercase links with a redline underline that draws in.",
+      "html": "<header class=\"ds-top\"><a class=\"ds-brand\" href=\"#\"><svg viewBox=\"0 0 32 32\" width=\"30\" height=\"30\" aria-hidden=\"true\"><path d=\"M9 13 A10 10 0 0 1 29 13 Z\" fill=\"#22262a\"/><circle cx=\"19\" cy=\"13\" r=\"10\" fill=\"none\" stroke=\"#22262a\" stroke-width=\"2.6\"/><line x1=\"9\" y1=\"13\" x2=\"29\" y2=\"13\" stroke=\"#22262a\" stroke-width=\"2.6\"/><line x1=\"11.6\" y1=\"20.4\" x2=\"5.4\" y2=\"26.6\" stroke=\"#c8282e\" stroke-width=\"2.6\"/><circle cx=\"4.6\" cy=\"27.4\" r=\"3\" fill=\"#c8282e\"/></svg><span>Screenwalk</span></a><nav><a href=\"#\">States</a><a href=\"#\">Flow</a><a href=\"#\">Privacy</a><a href=\"#\">Start</a></nav></header>",
+      "css": ".ds-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 24px; height: 64px; background: #eef0ec; border-bottom: 1px solid #22262a; } .ds-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: #22262a; font: 700 1.4rem/1 \"National Park\", sans-serif; letter-spacing: -.025em; } .ds-top nav { display: flex; gap: 24px; font: 700 .78rem/1 \"National Park\", sans-serif; letter-spacing: .08em; text-transform: uppercase; } .ds-top nav a { color: #22262a; text-decoration: none; padding: 8px 0; background: linear-gradient(#c8282e, #c8282e) 0 100% / 0 1.5px no-repeat; transition: background-size .5s cubic-bezier(.16,1,.3,1); } .ds-top nav a:hover, .ds-top nav a:focus-visible { background-size: 100% 1.5px; } .ds-top a:focus-visible { outline: 2px solid #c8282e; outline-offset: 3px; }"
+    },
+    {
+      "name": "Sheet with Number Plate",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "The section container: ink border on vellum, numbered paper plate at the bottom-right corner.",
+      "html": "<section class=\"ds-sheet\" data-sheet=\"A-301 · Sheet 2 of 6\"><header class=\"ds-head\"><h2>Every state, drawn with the same care.</h2><p>Full is only one of them.</p></header></section>",
+      "css": ".ds-sheet { position: relative; margin: 24px; border: 1.5px solid #22262a; background: #eef0ec; color: #22262a; } .ds-sheet::after { content: attr(data-sheet); position: absolute; right: -1.5px; bottom: -1.5px; padding: 7px 12px; border: 1.5px solid #22262a; background: #f8f9f6; font: 700 .72rem/1 \"National Park\", sans-serif; letter-spacing: .1em; text-transform: uppercase; } .ds-head { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px 48px; align-items: end; padding: 48px 24px 32px; border-bottom: 1px solid #22262a; } .ds-head h2 { margin: 0; font: 700 clamp(2rem, 4.4vw, 3.6rem)/1 \"National Park\", sans-serif; letter-spacing: -.02em; text-wrap: balance; } .ds-head p { margin: 0; color: #4a5157; font: 400 1.0625rem/1.6 \"Work Sans\", sans-serif; max-width: 52ch; }"
+    },
+    {
+      "name": "Sheet Index Tab",
+      "kind": "chip",
+      "refersTo": "index-tab",
+      "description": "State selector built like a sheet index; selected tab gets paper, a redline inset bar and a revision tick once walked.",
+      "html": "<div class=\"ds-index\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\" class=\"walked\"><span>A-301</span>Dashboard<i></i></button><button role=\"tab\" aria-selected=\"false\"><span>A-302</span>Patients<i></i></button></div>",
+      "css": ".ds-index { display: flex; flex-direction: column; width: 220px; border-right: 1px solid #22262a; } .ds-index button { position: relative; display: grid; gap: 6px; text-align: left; padding: 18px 40px 18px 24px; border: 0; border-bottom: 1px solid #22262a; background: transparent; color: #22262a; font: 700 1.15rem/1 \"National Park\", sans-serif; cursor: pointer; transition: background-color .25s; } .ds-index button span { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #4a5157; } .ds-index button:hover { background: #f8f9f6; } .ds-index button:focus-visible { outline: 2px solid #c8282e; outline-offset: -2px; } .ds-index button[aria-selected=\"true\"] { background: #f8f9f6; box-shadow: inset 3px 0 0 #c8282e; } .ds-index button[aria-selected=\"true\"] span { color: #c8282e; } .ds-index i { position: absolute; right: 18px; top: 50%; width: 14px; height: 8px; margin-top: -6px; border: solid #c8282e; border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(0); transition: transform .4s cubic-bezier(.16,1,.3,1); } .ds-index button.walked i { transform: rotate(-45deg) scale(1); }"
+    },
+    {
+      "name": "Elevation Figure",
+      "kind": "custom",
+      "refersTo": "elevation",
+      "description": "A screenshot drawn on the sheet: tracked caption on an ink rule with dimension ticks, ink outline, print lift.",
+      "html": "<figure class=\"ds-el\"><figcaption><span class=\"ds-dim\"></span>Offline</figcaption><div class=\"ds-shot\"></div></figure>",
+      "css": ".ds-el { margin: 0; width: 160px; } .ds-el figcaption { position: relative; height: 34px; margin-bottom: 12px; display: flex; align-items: flex-end; padding-bottom: 8px; border-bottom: 1px solid #22262a; font: 700 .72rem/1 \"National Park\", sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #22262a; } .ds-dim { position: absolute; left: 0; right: 0; bottom: -4px; height: 7px; border-inline: 1px solid #22262a; } .ds-shot { aspect-ratio: 560 / 1244; background: #f8f9f6; outline: 1px solid #22262a; box-shadow: 0 22px 40px -28px rgb(34 38 42 / .5); }"
+    },
+    {
+      "name": "Detail Tag and Bubble",
+      "kind": "custom",
+      "refersTo": "detail-bubble",
+      "description": "Circular enlarged crop with a split-circle detail tag; joined to its source by a redline leader.",
+      "html": "<figure class=\"ds-detail\"><div class=\"ds-bubble\"></div><figcaption><svg class=\"ds-tag\" viewBox=\"0 0 40 40\" aria-hidden=\"true\"><circle cx=\"20\" cy=\"20\" r=\"18\"/><line x1=\"2\" y1=\"20\" x2=\"38\" y2=\"20\"/><text x=\"20\" y=\"15\">1</text><text x=\"20\" y=\"33\">A-201</text></svg>Offline notice, 3×</figcaption></figure>",
+      "css": ".ds-detail { margin: 0; width: 200px; display: grid; justify-items: center; gap: 10px; } .ds-bubble { width: 100%; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid #22262a; background: #f8f9f6; box-shadow: 0 0 0 6px #eef0ec, 0 26px 48px -26px rgb(34 38 42 / .55); } .ds-detail figcaption { display: flex; align-items: center; gap: 10px; font: 700 .7rem/1.2 \"National Park\", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #22262a; } .ds-tag { width: 40px; height: 40px; flex: none; } .ds-tag circle, .ds-tag line { fill: #f8f9f6; stroke: #22262a; stroke-width: 1.3; } .ds-tag text { font: 700 11px \"National Park\", sans-serif; text-anchor: middle; fill: #22262a; } .ds-tag text + text { font-size: 7px; letter-spacing: .04em; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Drawing Set",
+    "overview": "Screenwalk presents an app the way an architect presents a building: as a set of numbered sheets. Each screen is a sheet, each state an elevation of it, and each popup a detail called out from the screen that opens it. The page is vellum with graphite linework; one redline marks what is chosen or called out. The real screenshots carry all the colour, so the system around them stays near-monochrome and lets them read true.\n\nDensity is that of a working drawing: hairline sheet borders, a title block on the right, sheet numbers in a plate at each sheet's corner, dimension ticks under elevation captions, and detail bubbles joined to their source by a leader line. The type is lettering, not marketing: National Park for titles and labels, Work Sans for reading text. Motion is drafting: leader lines draw themselves when a sheet scrolls into view, and detail bubbles open after their leader lands.\n\nThe world rejects the centred headline over a screenshot in a browser frame and a row of feature cards (direction contract), and the owner rejects anything that reads as a generic SaaS template or feels heavy or slow (PRODUCT.md).",
+    "keyCharacteristics": [
+      "Every section is a bordered sheet with a sheet number plate in its bottom-right corner.",
+      "Square corners everywhere; circles appear only as drawing symbols (detail bubbles, split-circle tags, note numerals).",
+      "Redline is the only chromatic colour the system adds.",
+      "Real app screenshots are the only imagery, outlined in ink like drawings on a sheet.",
+      "Leader lines connect a screen to what it opens."
+    ],
+    "rules": [
+      { "name": "The One Redline Rule", "body": "Redline marks what is chosen, called out or acted on, and nothing else. It never fills a panel, never colours body text, and never appears as a decorative wash.", "section": "colors" },
+      { "name": "The Ink Line Rule", "body": "Structure is drawn in ink: 1.5px for sheet and title-block borders, 1px for internal rules and picture outlines. Hairline grey is for soft dividers only; at 1.6:1 on vellum it cannot carry structure.", "section": "colors" },
+      { "name": "The Lettering Rule", "body": "National Park is always set Bold. Headlines are tight and balanced; labels are small, tracked and uppercase. Work Sans carries every sentence a person reads.", "section": "typography" },
+      { "name": "The Sheet Number Rule", "body": "Uppercase tracked labels identify a sheet, detail, figure, tab or row (A-201, Detail 3 / A-501, Sample). They sit inside the thing they name. They never sit above a section headline as a decorative kicker.", "section": "typography" },
+      { "name": "The Linework-First Rule", "body": "Containers are defined by ink borders. Shadows belong only to pictures, the bubble and the primary action, and always as a soft drop below; never as a border substitute or a hard offset.", "section": "elevation" },
+      { "name": "The Square Sheet Rule", "body": "No rounded rectangles. A shape is either a square-cornered sheet element or a full circle drawing symbol.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do put every new section on a sheet: a 1.5px ink border, vellum ground and a numbered plate in the bottom-right corner.",
+      "Do keep redline for the chosen, the called-out and the primary action: leaders, sheet numbers in figures, the selected state, focus.",
+      "Do outline every screenshot in 1px ink on a paper backing, and lift it with the print shadow.",
+      "Do connect a popup to its parent screen with a redline leader and a detail tag, rather than placing it loose.",
+      "Do set titles and labels in National Park Bold and every sentence in Work Sans.",
+      "Do show real screenshots from a Screenwalk run as the only imagery.",
+      "Do keep everything visible without JS and with reduced motion; motion only draws what is already there."
+    ],
+    "donts": [
+      "Don't use rounded rectangles; corners are square, and circles are reserved for drawing symbols.",
+      "Don't use a centred headline over a screenshot in a browser frame, or a row of feature cards.",
+      "Don't add a second accent colour, gradients or tinted panels; the screenshots supply the colour.",
+      "Don't place an uppercase tracked label above a headline as an eyebrow; labels identify the thing they sit in.",
+      "Don't use hairline grey for structural borders.",
+      "Don't use generated, stock or mocked-up imagery, or any picture from a private app."
+    ]
+  }
+}

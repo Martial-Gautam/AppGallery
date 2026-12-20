@@ -6,6 +6,7 @@ on:
       - 'lib/**'
       - 'test/**'
       - 'web/**'
+      - 'site/**'
       - 'fonts/**'
       - 'pubspec.*'
       - 'analysis_options.yaml'
@@ -33,12 +34,17 @@ jobs:
       - name: Build the viewer
         env:
           REPOSITORY_NAME: ${{ github.event.repository.name }}
-        run: flutter build web --no-pub --release --no-web-resources-cdn --base-href "/$REPOSITORY_NAME/"
+        run: flutter build web --no-pub --release --no-web-resources-cdn --base-href "/$REPOSITORY_NAME/app/"
+      - name: Put the site at the root and the viewer under app/
+        run: |
+          mkdir -p pages
+          cp -R site/. pages/
+          cp -R build/web pages/app
       - name: Upload the Pages bundle
         if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/upload-pages-artifact@v4
         with:
-          path: build/web
+          path: pages
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

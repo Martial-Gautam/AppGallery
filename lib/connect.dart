@@ -25,6 +25,7 @@ class StartPage extends StatefulWidget {
     required this.openLink,
     required this.chooseFile,
     required this.listenForDrops,
+    this.deepLink = '',
   });
 
   final Send send;
@@ -35,6 +36,9 @@ class StartPage extends StatefulWidget {
     required Opened opened,
   })
   listenForDrops;
+
+  /// `sample` opens the sample; `repo=owner/name` opens that repo.
+  final String deepLink;
 
   @override
   State<StartPage> createState() => _StartPageState();
@@ -70,6 +74,15 @@ class _StartPageState extends State<StartPage> {
       over: (v) => setState(() => _over = v),
       opened: _open,
     );
+    final link = widget.deepLink;
+    if (link == 'sample') {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _sample());
+    } else if (link.startsWith('repo=')) {
+      try {
+        _repo.text = Uri.decodeComponent(link.substring(5));
+        WidgetsBinding.instance.addPostFrameCallback((_) => _connect());
+      } on FormatException catch (_) {}
+    }
   }
 
   @override
@@ -426,7 +439,7 @@ class _StartPageState extends State<StartPage> {
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text('AppGallery', style: text.titleLarge),
+        Text('Screenwalk', style: text.titleLarge),
         _link('Source on GitHub', Uri.https('github.com', '/$sampleRepo')),
       ],
     ),

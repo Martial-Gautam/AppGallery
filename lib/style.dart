@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
-/// A photographer's light table: neutral greys, so the pictures' own colours
-/// read true, and one marker blue for what is chosen.
+/// Screenwalk's drawing set: vellum and graphite, so the pictures' own colours
+/// read true, and one redline for what is chosen.
 abstract final class Tones {
-  static const table = Color(0xFFD5D8D8);
-  static const sheet = Color(0xFFE6E8E8);
-  static const paper = Color(0xFFFFFFFF);
-  static const edge = Color(0xFFA9AFAF);
-  static const ink = Color(0xFF1B2123);
-  static const soft = Color(0xFF4A5356);
-  static const marker = Color(0xFF1F3FC4);
-  static const alert = Color(0xFFA3211B);
+  static const table = Color(0xFFEEF0EC);
+  static const sheet = Color(0xFFE3E6E1);
+  static const paper = Color(0xFFF8F9F6);
+  static const edge = Color(0xFFA7AEB2);
+  static const ink = Color(0xFF22262A);
+  static const soft = Color(0xFF4A5157);
+  static const marker = Color(0xFFC8282E);
+  static const alert = Color(0xFF9E1B1F);
 }
 
 const condensed = TextStyle(

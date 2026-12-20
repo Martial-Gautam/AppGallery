@@ -15,7 +15,7 @@ class GitHubError implements Exception {
   final bool needsWrite;
 }
 
-/// The newest run of the AppGallery workflow.
+/// The newest run of the Screenwalk workflow.
 class Run {
   const Run(this.status, this.conclusion, this.url);
   final String status; // queued, in_progress, completed…
@@ -28,8 +28,8 @@ class Run {
 
 /// A page where GitHub makes a token with exactly what [GitHub.setUp] needs.
 final tokenPage = Uri.https('github.com', '/settings/personal-access-tokens/new', {
-  'name': 'AppGallery',
-  'description': 'Lets the AppGallery page set up and open the gallery of one repo.',
+  'name': 'Screenwalk',
+  'description': 'Lets the Screenwalk page set up and open the gallery of one repo.',
   'expires_in': '30',
   'contents': 'write',
   'workflows': 'write',
@@ -41,7 +41,7 @@ const _workflowPath = '.github/workflows/appgallery.yml';
 /// The workflow [GitHub.setUp] adds, for an app in [appDir].
 String workflow(String appDir) =>
     '''
-name: AppGallery
+name: Screenwalk
 on: workflow_dispatch
 permissions:
   contents: write # saves the gallery on the "appgallery" branch
@@ -131,7 +131,7 @@ class GitHub {
     return null;
   }
 
-  /// The newest run of the AppGallery workflow, or null when it has none.
+  /// The newest run of the Screenwalk workflow, or null when it has none.
   Future<Run?> lastRun() async {
     final r = await _call('GET', '/actions/workflows/appgallery.yml/runs', query: {'per_page': '1'});
     if (r.status == 404) return null;
@@ -166,15 +166,15 @@ class GitHub {
     }
     throw GitHubError(
       specs.isEmpty
-          ? 'This repo has no Flutter app. AppGallery works with Flutter apps.'
-          : 'AppGallery finds screens through go_router, and this app does not use it yet.',
+          ? 'This repo has no Flutter app. Screenwalk works with Flutter apps.'
+          : 'Screenwalk finds screens through go_router, and this app does not use it yet.',
     );
   }
 
   /// The workflow this repo needs, for someone to add by hand.
   Future<String> workflowFile() async => workflow(await _appDir(branch ?? (await _repo())['default_branch'] as String));
 
-  /// Adds the AppGallery workflow when it is missing, then starts it.
+  /// Adds the Screenwalk workflow when it is missing, then starts it.
   Future<void> setUp() async {
     final info = await _repo();
     final branch = info['default_branch'] as String;
@@ -196,7 +196,7 @@ class GitHub {
         'PUT',
         '/contents/$_workflowPath',
         json: {
-          'message': 'Add the AppGallery workflow',
+          'message': 'Add the Screenwalk workflow',
           'content': base64Encode(utf8.encode(workflow(await _appDir(branch)))),
           'branch': branch,
         },

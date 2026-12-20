@@ -6,25 +6,34 @@ import 'fetch.dart';
 import 'open_file.dart';
 import 'style.dart';
 
-void main() => runApp(const AppGallery());
+// Read before the router rewrites the address.
+void main() =>
+    runApp(Screenwalk(link: Uri.base.fragment.replaceFirst(RegExp('^/'), '')));
 
-class AppGallery extends StatelessWidget {
-  const AppGallery({super.key});
+class Screenwalk extends StatelessWidget {
+  const Screenwalk({super.key, this.link = ''});
+
+  final String link;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'AppGallery',
+    title: 'Screenwalk',
     debugShowCheckedModeBanner: false,
     theme: lightTable,
     // Swipe with a mouse too, not only a finger.
     scrollBehavior: const MaterialScrollBehavior().copyWith(
       dragDevices: PointerDeviceKind.values.toSet(),
     ),
-    home: const StartPage(
-      send: browserSend,
-      openLink: openLink,
-      chooseFile: chooseFile,
-      listenForDrops: listenForDrops,
+    // The fragment is a deep link for StartPage, so every route name is it.
+    onGenerateRoute: (_) => MaterialPageRoute<void>(
+      builder: (_) => StartPage(
+        send: browserSend,
+        openLink: openLink,
+        chooseFile: chooseFile,
+        listenForDrops: listenForDrops,
+        // From the site: #sample, or #repo=owner/name. Never a token.
+        deepLink: link,
+      ),
     ),
   );
 }

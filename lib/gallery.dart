@@ -103,11 +103,11 @@ class Gallery {
     try {
       files = {for (final f in ZipDecoder().decodeBytes(bytes)) f.name: f};
     } catch (_) {
-      throw const GalleryError('This file is not a zip. Choose the gallery.zip AppGallery made.');
+      throw const GalleryError('This file is not a zip. Choose the gallery.zip Screenwalk made.');
     }
     final index = files['gallery.json'];
     if (index == null || index.size > _largest) {
-      throw const GalleryError('This zip has no gallery.json inside. Choose the gallery.zip AppGallery made.');
+      throw const GalleryError('This zip has no gallery.json inside. Choose the gallery.zip Screenwalk made.');
     }
     try {
       final json = jsonDecode(utf8.decode(index.readBytes()!)) as Map;

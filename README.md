@@ -1,4 +1,4 @@
-# AppGallery
+# Screenwalk
 
 Walk through every screen of your Flutter app: each page, popup, sheet, dialog
 and notification, in every state (full, empty, loading, error, offline, signed
@@ -11,7 +11,7 @@ browser tab.
 
 ## Make a gallery of your app
 
-1. Open the [AppGallery viewer](https://martial-gautam.github.io/AppGallery/)
+1. Open the [Screenwalk viewer](https://martial-gautam.github.io/AppGallery/app/)
    and enter your repo. Add a token for a private repo, or to let the viewer
    set things up. The **Make a token** link opens GitHub with the right
    permissions filled in.
@@ -20,18 +20,18 @@ browser tab.
 3. When the run finishes, the viewer opens the gallery. Later, enter the repo
    again to open the newest gallery.
 
-To see the viewer first, select **Try a sample**. It opens a gallery of
+To see it first, open the [sample](https://martial-gautam.github.io/AppGallery/app/#sample) or the [product page](https://martial-gautam.github.io/AppGallery/). It opens a gallery of
 [Wardline](https://github.com/NikodemJachec99/Wardline), an MIT-licensed
 Flutter app.
 
-AppGallery supports Flutter apps that use `go_router`. Simulated signed-in
+Screenwalk supports Flutter apps that use `go_router`. Simulated signed-in
 states need Supabase. Use it on a repository you trust, with a GitHub-hosted
 Ubuntu runner.
 
 ### Add the workflow yourself
 
 ```yaml
-name: AppGallery
+name: Screenwalk
 on: workflow_dispatch
 permissions:
   contents: write # saves the gallery on the "appgallery" branch
@@ -57,11 +57,11 @@ drop the downloaded `gallery.zip` on the viewer.
 ## How it works
 
 Dependency resolution and compilation follow the project's normal Flutter build
-process. For capture, AppGallery runs your app's `main()` with the network
+process. For capture, Screenwalk runs your app's `main()` with the network
 disabled and with a separate process namespace. Generation stops if the runner
 can't provide that isolation. Use sample values for build-time defines.
 
-AppGallery generates sample data from Supabase migrations when available and
+Screenwalk generates sample data from Supabase migrations when available and
 tries to capture discovered routes and popups. Coverage depends on the app and
 its dependencies. **Needs a hand** lists detected routes and popup call sites
 that could not be captured.
@@ -73,11 +73,13 @@ README, table and column names, and the code that reads them to the configured
 model provider. When branch publishing is enabled, later runs can reuse the
 saved fixtures.
 
-## Work on AppGallery
+## Work on Screenwalk
 
 - `lib/` is the viewer, in Flutter web:
   `flutter build web --release --no-web-resources-cdn`
   Serve `build/web/` with a local static server to try it.
+- `site/` is the product page, plain HTML, CSS and JS. Pages serves it at the
+  root and the viewer under `app/`.
 - `generator/` makes the pictures:
   `generator/make.sh <copy of an app> <output folder>`
 

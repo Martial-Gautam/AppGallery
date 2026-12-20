@@ -42,6 +42,49 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  Future<void> arrive(WidgetTester tester, FakeGitHub f, String link) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTable,
+        home: StartPage(
+          send: f.send,
+          openLink: (_) {},
+          chooseFile: (_) {},
+          listenForDrops: ({required over, required opened}) {},
+          deepLink: link,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('#sample opens the sample', (tester) async {
+    await arrive(
+      tester,
+      FakeGitHub({
+        'GET /repos/$sampleRepo/contents/gallery.zip': (200, sample),
+      }),
+      'sample',
+    );
+    expect(find.byType(GalleryPage), findsOneWidget);
+  });
+
+  testWidgets('#repo= fills the repo and opens it', (tester) async {
+    final f = FakeGitHub({'GET /contents/gallery.zip': (200, sample)});
+    await arrive(tester, f, 'repo=me%2Fapp');
+    expect(find.byType(GalleryPage), findsOneWidget);
+  });
+
+  testWidgets('a broken #repo= link leaves the field empty', (tester) async {
+    await arrive(tester, FakeGitHub({}), 'repo=%E0%A4');
+    expect(find.byType(GalleryPage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a saved gallery opens', (tester) async {
     await connect(
       tester,

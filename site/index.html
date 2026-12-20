@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Screenwalk · every screen of your Flutter app, in every state</title>
+  <meta name="description" content="Screenwalk pictures every page, popup, sheet and notification of your Flutter app, in every state, on your own GitHub runner. Walk the flow in your browser. Free and open source.">
+  <meta name="theme-color" content="#eef0ec">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Screenwalk · the complete drawing set of your app">
+  <meta property="og:description" content="Every page, popup, sheet and notification of your Flutter app, in every state. Made on your own GitHub runner.">
+  <meta property="og:url" content="https://martial-gautam.github.io/AppGallery/">
+  <meta property="og:image" content="https://martial-gautam.github.io/AppGallery/brand/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Screenwalk: one app screen drawn in four states, with a detail callout pulling out its popup.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="brand/icon-180.png">
+  <link rel="preload" href="fonts/NationalPark-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/WorkSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="Screenwalk home">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg>
+    <span class="word">Screenwalk</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#states">States</a>
+    <a href="#flow">Flow</a>
+    <a href="#notes">Privacy</a>
+    <a href="#start">Start</a>
+    <a class="ext" href="https://github.com/Martial-Gautam/AppGallery" rel="noopener">Source</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<!-- A-201: first viewport -->
+<section class="sheet hero" data-sheet="A-201 · Sheet 1 of 6" aria-labelledby="h-hero">
+  <div class="field" data-draw>
+    <p class="sheet-name"><span class="no">A-201</span> Elevations · /dashboard, four states</p>
+    <div class="elevations">
+      <figure class="el">
+        <figcaption><span class="dim"></span>Full</figcaption>
+        <img src="shots/dashboard-dashboard-full.webp" width="560" height="1244" alt="Wardline dashboard with patient counts, quick actions and recent transfers.">
+      </figure>
+      <figure class="el">
+        <figcaption><span class="dim"></span>Empty</figcaption>
+        <img src="shots/dashboard-dashboard-empty.webp" width="560" height="1244" alt="The same dashboard while it has no data yet, drawn as placeholders.">
+      </figure>
+      <figure class="el">
+        <figcaption><span class="dim"></span>Offline</figcaption>
+        <img src="shots/dashboard-dashboard-offline.webp" width="560" height="1244" alt="The dashboard offline, showing cached numbers and a You're offline notice.">
+      </figure>
+      <figure class="el">
+        <figcaption><span class="dim"></span>Signed out</figcaption>
+        <img src="shots/login-login-signed-out.webp" width="560" height="1244" alt="The sign-in screen a signed-out person sees.">
+      </figure>
+      <svg class="leader" aria-hidden="true"><path pathLength="1"/></svg>
+    </div>
+    <figure class="detail">
+        <div class="bubble"><img src="shots/dashboard-dashboard-offline.webp" width="560" height="1244" alt="Close-up of the offline notice: You're offline, showing data from 13:12."></div>
+        <figcaption><svg class="tag" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><line x1="2" y1="20" x2="38" y2="20"/><text x="20" y="15">1</text><text x="20" y="33">A-201</text></svg>Offline notice, 2×</figcaption>
+      </figure>
+  </div>
+
+  <aside class="title-block">
+    <h1 id="h-hero">The complete drawing set of your app.</h1>
+    <p class="lede">Every page, popup, sheet and notification of your Flutter app, pictured in every state. Then walk it: from any screen, step into what it opens and back again.</p>
+    <a class="go" href="app/#sample">Try the sample<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
+    <form class="repo" action="app/" data-repo>
+      <label for="repo">Or open your GitHub repo</label>
+      <div class="row">
+        <input id="repo" name="repo" placeholder="owner/name" autocomplete="off" spellcheck="false" required pattern="\s*(https?://github\.com/)?[A-Za-z0-9\-]+/[A-Za-z0-9._\-]+/?\s*">
+        <button type="submit">Open</button>
+      </div>
+    </form>
+    <dl class="rows">
+      <div><dt>Sample</dt><dd>Wardline, an MIT Flutter app</dd></div>
+      <div><dt>Drawn by</dt><dd>Your own GitHub runner</dd></div>
+      <div><dt>Sheets</dt><dd class="num">31 screens · 293 pictures</dd></div>
+      <div><dt>License</dt><dd>MIT, free</dd></div>
+    </dl>
+  </aside>
+</section>
+
+<!-- A-301: every state -->
+<section class="sheet states" data-sheet="A-301 · Sheet 2 of 6" id="states" aria-labelledby="h-states">
+  <header class="sheet-head">
+    <h2 id="h-states">Every state, drawn with the same care.</h2>
+    <p>Full is only one of them. Screenwalk puts each screen through empty, loading, failed, offline and signed out, at phone, tablet and landscape sizes, in light and dark, and at twice the text size. Each look the app draws differently gets its own picture.</p>
+  </header>
+  <div class="index-wrap">
+    <div class="index" role="tablist" aria-label="Screen">
+      <button role="tab" aria-selected="true" data-screen="patients-patients-id"><span class="no">A-301</span>Patient<i class="tick" aria-hidden="true"></i></button>
+      <button role="tab" aria-selected="false" data-screen="dashboard-dashboard"><span class="no">A-302</span>Dashboard<i class="tick" aria-hidden="true"></i></button>
+      <button role="tab" aria-selected="false" data-screen="patients-patients"><span class="no">A-303</span>Patients<i class="tick" aria-hidden="true"></i></button>
+    </div>
+    <div class="strip" role="tabpanel" aria-live="polite" data-strip>
+      <figure><img src="shots/patients-patients-id-full.webp" width="560" height="1244" loading="lazy" alt="Patient, full"><figcaption>Full</figcaption></figure>
+      <figure><img src="shots/patients-patients-id-empty.webp" width="560" height="1244" loading="lazy" alt="Patient, empty"><figcaption>Empty</figcaption></figure>
+      <figure><img src="shots/patients-patients-id-loading.webp" width="560" height="1244" loading="lazy" alt="Patient, loading"><figcaption>Loading</figcaption></figure>
+      <figure><img src="shots/patients-patients-id-error.webp" width="560" height="1244" loading="lazy" alt="Patient, error"><figcaption>Error</figcaption></figure>
+      <figure><img src="shots/patients-patients-id-offline.webp" width="560" height="1244" loading="lazy" alt="Patient, offline"><figcaption>Offline</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- A-501: the flow -->
+<section class="sheet flow" data-sheet="A-501 · Sheet 3 of 6" id="flow" aria-labelledby="h-flow">
+  <header class="sheet-head">
+    <h2 id="h-flow">Follow the line from a screen to what it opens.</h2>
+    <p>Screenwalk taps through your app to find its sheets, dialogs, snackbars and toasts, and files each one under the screen that opens it. In the viewer you step in, then step back.</p>
+  </header>
+  <div class="plan" data-draw>
+    <figure class="parent">
+      <img src="shots/history-history-full.webp" width="360" height="800" loading="lazy" alt="Wardline History screen">
+      <figcaption><span class="no">A-205</span>/history</figcaption>
+    </figure>
+    <svg class="leaders" aria-hidden="true"><path pathLength="1"/><path pathLength="1"/></svg>
+    <figure class="child c1">
+      <img src="shots/wl-bottom-sheet-4-history-full.webp" width="360" height="800" loading="lazy" alt="First bottom sheet that opens from History">
+      <figcaption><span class="no">Detail 3 / A-501</span>Bottom sheet, opens from /history</figcaption>
+    </figure>
+    <figure class="child c2">
+      <img src="shots/wl-bottom-sheet-5-history-full.webp" width="360" height="800" loading="lazy" alt="Second bottom sheet that opens from History">
+      <figcaption><span class="no">Detail 4 / A-501</span>Bottom sheet, opens from /history</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- A-001: sheet index -->
+<section class="sheet set" data-sheet="A-001 · Sheet 4 of 6" aria-labelledby="h-set">
+  <header class="sheet-head">
+    <h2 id="h-set">One run, the whole set.</h2>
+    <p>This is the Wardline sample: every screen go_router knows, plus the popups and notifications found by tapping. Open it to see each one in all its states.</p>
+  </header>
+  <ol class="sheets">
+    <li><a href="app/#sample"><img src="shots/dashboard-dashboard-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Dashboard"><span class="no">A-101 · Screen</span><b>Dashboard</b><small>/dashboard</small></a></li>
+    <li><a href="app/#sample"><img src="shots/login-login-signed-out.webp" width="560" height="1244" loading="lazy" decoding="async" alt="Login"><span class="no">A-102 · Screen</span><b>Login</b><small>/login</small></a></li>
+    <li><a href="app/#sample"><img src="shots/patients-patients-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Patients"><span class="no">A-103 · Screen</span><b>Patients</b><small>/patients</small></a></li>
+    <li><a href="app/#sample"><img src="shots/patients-new-patients-new-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Patients new"><span class="no">A-104 · Screen</span><b>Patients new</b><small>/patients/new</small></a></li>
+    <li><a href="app/#sample"><img src="shots/history-history-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="History"><span class="no">A-105 · Screen</span><b>History</b><small>/history</small></a></li>
+    <li><a href="app/#sample"><img src="shots/history-timeline-history-timeline-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="History timeline"><span class="no">A-106 · Screen</span><b>History timeline</b><small>/history/timeline</small></a></li>
+    <li><a href="app/#sample"><img src="shots/profile-profile-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Profile"><span class="no">A-107 · Screen</span><b>Profile</b><small>/profile</small></a></li>
+    <li><a href="app/#sample"><img src="shots/scan-scan-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Scan"><span class="no">A-108 · Screen</span><b>Scan</b><small>/scan</small></a></li>
+    <li><a href="app/#sample"><img src="shots/notifications-notifications-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Notifications"><span class="no">A-109 · Screen</span><b>Notifications</b><small>/notifications</small></a></li>
+    <li><a href="app/#sample"><img src="shots/map-map-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Map"><span class="no">A-110 · Screen</span><b>Map</b><small>/map</small></a></li>
+    <li><a href="app/#sample"><img src="shots/admin-admin-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Admin"><span class="no">A-111 · Screen</span><b>Admin</b><small>/admin</small></a></li>
+    <li><a href="app/#sample"><img src="shots/admin-demo-admin-demo-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Admin demo"><span class="no">A-112 · Screen</span><b>Admin demo</b><small>/admin/demo</small></a></li>
+    <li><a href="app/#sample"><img src="shots/analytics-analytics-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Analytics"><span class="no">A-113 · Screen</span><b>Analytics</b><small>/analytics</small></a></li>
+    <li><a href="app/#sample"><img src="shots/patients-patients-id-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Patients"><span class="no">A-114 · Screen</span><b>Patients</b><small>/patients/:id</small></a></li>
+    <li><a href="app/#sample"><img src="shots/patients-transfer-patients-id-transfer-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Patients transfer"><span class="no">A-115 · Screen</span><b>Patients transfer</b><small>/patients/:id/transfer</small></a></li>
+    <li><a href="app/#sample"><img src="shots/history-dept-history-dept-code-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="History dept"><span class="no">A-116 · Screen</span><b>History dept</b><small>/history/dept/:code</small></a></li>
+    <li><a href="app/#sample"><img src="shots/record-record-id-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Record"><span class="no">A-117 · Screen</span><b>Record</b><small>/record/:id</small></a></li>
+    <li><a href="app/#sample"><img src="shots/tag-tag-id-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Tag"><span class="no">A-118 · Screen</span><b>Tag</b><small>/tag/:id</small></a></li>
+    <li><a href="app/#sample"><img src="shots/monitor-monitor-code-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Monitor"><span class="no">A-119 · Screen</span><b>Monitor</b><small>/monitor/:code</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-patients-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet"><span class="no">A-120 · Popup</span><b>Wl bottom sheet</b><small>/patients</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-2-patients-new-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet 2"><span class="no">A-121 · Popup</span><b>Wl bottom sheet 2</b><small>/patients/new</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-3-patients-id-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet 3"><span class="no">A-122 · Popup</span><b>Wl bottom sheet 3</b><small>/patients/:id</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-4-history-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet 4"><span class="no">A-123 · Popup</span><b>Wl bottom sheet 4</b><small>/history</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-5-history-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet 5"><span class="no">A-124 · Popup</span><b>Wl bottom sheet 5</b><small>/history</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-6-map-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet 6"><span class="no">A-125 · Popup</span><b>Wl bottom sheet 6</b><small>/map</small></a></li>
+    <li><a href="app/#sample"><img src="shots/wl-bottom-sheet-7-admin-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Wl bottom sheet 7"><span class="no">A-126 · Popup</span><b>Wl bottom sheet 7</b><small>/admin</small></a></li>
+    <li><a href="app/#sample"><img src="shots/scan-summary-sheet-scansummarysheet-scansummarysheet-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Scan summary sheet"><span class="no">A-127 · Popup</span><b>Scan summary sheet</b><small>opened in code</small></a></li>
+    <li><a href="app/#sample"><img src="shots/role-not-saved-admin-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Role not saved"><span class="no">A-128 · Notification</span><b>Role not saved</b><small>/admin</small></a></li>
+    <li><a href="app/#sample"><img src="shots/simulation-nothing-was-printed-admin-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Simulation · nothing was printed"><span class="no">A-129 · Notification</span><b>Simulation · nothing was printed</b><small>/admin</small></a></li>
+    <li><a href="app/#sample"><img src="shots/program-tag-screen-admin-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Program tag screen"><span class="no">A-130 · Page</span><b>Program tag screen</b><small>/admin</small></a></li>
+    <li><a href="app/#sample"><img src="shots/print-cards-screen-admin-full.webp" width="360" height="800" loading="lazy" decoding="async" alt="Print cards screen"><span class="no">A-131 · Page</span><b>Print cards screen</b><small>/admin</small></a></li>
+  </ol>
+  <p class="more"><a class="go small" href="app/#sample">Open the full sample<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a></p>
+</section>
+
+<!-- G-001: general notes -->
+<section class="sheet notes" data-sheet="G-001 · Sheet 5 of 6" id="notes" aria-labelledby="h-notes">
+  <header class="sheet-head">
+    <h2 id="h-notes">General notes.</h2>
+    <p>How Screenwalk keeps your app and your data with you.</p>
+  </header>
+  <ol class="note-list">
+    <li><h3>Drawn on your own runner</h3><p>The pictures are made by a GitHub Action in your repo and saved to a branch of that repo. Screenwalk has no server.</p></li>
+    <li><h3>Your app runs with the network off</h3><p>While Screenwalk captures, your app's <code>main()</code> runs in its own network and process namespace. A run that can't get that isolation stops before your app starts.</p></li>
+    <li><h3>Sample data, made from your schema</h3><p>Screens fill with invented rows shaped by your Supabase migrations. Richer sample text from a language model is opt-in, with your own key.</p></li>
+    <li><h3>The viewer talks to GitHub only</h3><p>It is a static page with no analytics. A token stays in the browser tab's memory and is gone when you close it.</p></li>
+    <li><h3>Free and open source</h3><p>MIT licensed. Read every line, fork it, run it yourself.</p></li>
+  </ol>
+</section>
+
+<!-- S-001: start -->
+<section class="sheet start" data-sheet="S-001 · Sheet 6 of 6" id="start" aria-labelledby="h-start">
+  <header class="sheet-head">
+    <h2 id="h-start">Draw your own app.</h2>
+    <p>For Flutter apps that use go_router. Signed-in states use Supabase. A run takes 5 to 40 minutes.</p>
+  </header>
+  <ol class="steps">
+    <li><h3>Open your repo</h3><p>Enter it in the <a href="app/">viewer</a>. Add a fine-grained token for a private repo, or to let the viewer set things up for you.</p></li>
+    <li><h3>Select Set up</h3><p>The viewer adds one workflow file to your default branch and starts it.</p></li>
+    <li><h3>Walk it</h3><p>When the run finishes, the gallery opens. Enter the repo again any time to see the newest run.</p></li>
+  </ol>
+  <figure class="yaml">
+    <figcaption>Prefer to add it yourself? Save this as <code>.github/workflows/appgallery.yml</code></figcaption>
+    <pre><code>name: Screenwalk
+on: workflow_dispatch
+permissions:
+  contents: write # saves the gallery on the "appgallery" branch
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: Martial-Gautam/AppGallery@v0.2.0</code></pre>
+    <button type="button" class="copy" data-copy>Copy</button>
+  </figure>
+</section>
+
+</main>
+
+<footer class="end">
+  <div class="tb">
+    <a class="brand" href="./" aria-label="Screenwalk home"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg><span class="word">Screenwalk</span></a>
+    <dl class="rows">
+      <div><dt>Project</dt><dd>Screenwalk 0.2</dd></div>
+      <div><dt>License</dt><dd>MIT</dd></div>
+      <div><dt>Source</dt><dd><a href="https://github.com/Martial-Gautam/AppGallery" rel="noopener">github.com/Martial-Gautam/AppGallery</a></dd></div>
+      <div><dt>Sample</dt><dd><a href="https://github.com/NikodemJachec99/Wardline" rel="noopener">Wardline</a>, MIT, fictional data</dd></div>
+    </dl>
+  </div>
+</footer>
+
+<svg class="defs" width="0" height="0" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 32 32">
+    <path d="M9 13 A10 10 0 0 1 29 13 Z" fill="currentColor"/><circle cx="19" cy="13" r="10" fill="none" stroke="currentColor" stroke-width="2.6"/><line x1="9" y1="13" x2="29" y2="13" stroke="currentColor" stroke-width="2.6"/><line x1="11.6" y1="20.4" x2="5.4" y2="26.6" stroke="#c8282e" stroke-width="2.6"/><circle cx="4.6" cy="27.4" r="3" fill="#c8282e"/>
+  </symbol>
+</svg>
+</body>
+</html>
