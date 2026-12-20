@@ -40,7 +40,16 @@ void listenForDrops({
 }
 
 /// Opens [url] in a new tab, without giving it a handle on this one.
-void openLink(Uri url) => web.window.open(url.toString(), '_blank', 'noopener');
+/// Opens [url] in a new tab, or in this one when a pop-up blocker refuses.
+void openLink(Uri url) {
+  // 'noopener' would hide whether the tab opened, so the opener is cut by hand.
+  final tab = web.window.open(url.toString(), '_blank');
+  if (tab == null) {
+    web.window.location.assign(url.toString());
+  } else {
+    tab.opener = null;
+  }
+}
 
 /// The product page, one folder up from the viewer, in this tab.
 void goHome() => web.window.location.assign('../');
