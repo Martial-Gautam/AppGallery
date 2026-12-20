@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "command -v unzip >/dev/null || dnf install -y unzip xz",
-  "buildCommand": "git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git /tmp/flutter && /tmp/flutter/bin/flutter build web --release --no-web-resources-cdn --base-href /app/ && rm -rf pages && mkdir pages && cp -R site/. pages/ && cp -R build/web pages/app",
+  "buildCommand": "bash vercel-build.sh",
   "outputDirectory": "pages"
 }
