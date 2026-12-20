@@ -41,3 +41,6 @@ void listenForDrops({
 
 /// Opens [url] in a new tab, without giving it a handle on this one.
 void openLink(Uri url) => web.window.open(url.toString(), '_blank', 'noopener');
+
+/// The product page, one folder up from the viewer, in this tab.
+void goHome() => web.window.location.assign('../');

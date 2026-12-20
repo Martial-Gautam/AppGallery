@@ -85,6 +85,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the name leads back to the product page', (tester) async {
+    var home = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTable,
+        home: StartPage(
+          send: FakeGitHub({}).send,
+          openLink: (_) {},
+          chooseFile: (_) {},
+          listenForDrops: ({required over, required opened}) {},
+          goHome: () => home++,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Screenwalk'));
+    expect(home, 1);
+  });
+
   testWidgets('a saved gallery opens', (tester) async {
     await connect(
       tester,

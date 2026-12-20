@@ -26,6 +26,7 @@ class StartPage extends StatefulWidget {
     required this.chooseFile,
     required this.listenForDrops,
     this.deepLink = '',
+    this.goHome,
   });
 
   final Send send;
@@ -39,6 +40,9 @@ class StartPage extends StatefulWidget {
 
   /// `sample` opens the sample; `repo=owner/name` opens that repo.
   final String deepLink;
+
+  /// Opens the product page; null leaves the name as plain text.
+  final VoidCallback? goHome;
 
   @override
   State<StartPage> createState() => _StartPageState();
@@ -439,7 +443,21 @@ class _StartPageState extends State<StartPage> {
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text('Screenwalk', style: text.titleLarge),
+        if (widget.goHome case final home?)
+          Semantics(
+            link: true,
+            child: TextButton.icon(
+              onPressed: home,
+              icon: const Icon(Icons.arrow_back, size: 20),
+              label: Text('Screenwalk', style: text.titleLarge),
+              style: TextButton.styleFrom(
+                foregroundColor: Tones.ink,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ),
+          )
+        else
+          Text('Screenwalk', style: text.titleLarge),
         _link('Source on GitHub', Uri.https('github.com', '/$sampleRepo')),
       ],
     ),

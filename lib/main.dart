@@ -31,6 +31,7 @@ class Screenwalk extends StatelessWidget {
         openLink: openLink,
         chooseFile: chooseFile,
         listenForDrops: listenForDrops,
+        goHome: goHome,
         // From the site: #sample, or #repo=owner/name. Never a token.
         deepLink: link,
       ),
