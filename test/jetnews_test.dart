@@ -27,12 +27,29 @@ void main() {
       );
       expect(home.shots.any((s) => s.look.width == 800), isTrue);
       expect(home.shots.any((s) => s.look.text == 2), isTrue);
+      final small = home.shots.singleWhere((s) => s.look.width == 360);
       await tester.runAsync(() async {
         for (final shot in gallery.screens.expand((s) => s.shots)) {
           final codec = await ui.instantiateImageCodec(gallery.picture(shot));
           final image = (await codec.getNextFrame()).image;
           expect(image.width, shot.look.width * 2);
           expect(image.height, shot.look.height * 2);
+          if (shot == small) {
+            // The pinned fixture's story artwork has a broad palette. A toolbar
+            // with a spinner decoded correctly but had only 11 sampled colors.
+            final pixels = (await image.toByteData())!;
+            final colors = <int>{};
+            for (var y = 0; y < image.height; y += 23) {
+              for (var x = 0; x < image.width; x += 17) {
+                colors.add(pixels.getUint32((y * image.width + x) * 4));
+              }
+            }
+            expect(
+              colors.length,
+              greaterThan(40),
+              reason: 'Jetnews feed is missing',
+            );
+          }
           image.dispose();
           codec.dispose();
         }

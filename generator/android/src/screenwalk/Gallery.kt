@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.compose.runtime.tooling.CompositionData
 import androidx.compose.runtime.tooling.CompositionGroup
 import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -48,13 +49,20 @@ class Gallery {
 
     private var shots = 0
 
-    /** Waits until the screen's text stops changing, for data the app loads off the main thread. */
+    private val loading = SemanticsMatcher.expectValue(
+        SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate
+    )
+
+    /** Text can remain stable while a spinner waits for background data. */
     private fun settle() {
         var last = emptyList<String>(); var same = 0
         val end = System.currentTimeMillis() + 5000
         while (same < 3 && System.currentTimeMillis() < end) {
             Thread.sleep(150); org.robolectric.shadows.ShadowLooper.idleMainLooper(); compose.waitForIdle()
-            val now = texts(); if (now == last) same++ else { same = 0; last = now }
+            val now = texts()
+            val busy = compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            if (!busy && now == last) same++ else same = 0
+            last = now
         }
     }
 
@@ -67,6 +75,9 @@ class Gallery {
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     private fun shot(view: String = sizes.first()): JSONObject {
         settle()
+        check(compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            "Screen still loading after five seconds"
+        }
         val file = File(full, "shot-${++shots}.png")
         captureScreenRoboImage(file.path)
         val image = ImageIO.read(file)
@@ -182,6 +193,9 @@ class Gallery {
                     savePage(name)
                     back()
                     restore(before)
+                    compose.waitForIdle()
+                    // Do not keep tapping underneath a modal that refused Back.
+                    if (compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()) break
                 }
                 moved -> {
                     val key = stacks.withIndex().first { (s, st) -> st.toList() != before[s] }.value.lastOrNull()
