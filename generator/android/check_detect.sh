@@ -17,7 +17,7 @@ app() { # app <name> <module>…: a project whose modules apply the app plugin
 }
 run() { # run <project> <expected line>
   bash "$here/make.sh" "$work/$1" "$work/out" >"$work/log" 2>&1 && { cat "$work/log"; return 1; }
-  grep -F "$2" "$work/log" || { cat "$work/log"; return 1; }
+  grep -Fq "$2" "$work/log" || { cat "$work/log"; return 1; }
 }
 
 mkdir -p "$work/empty"
@@ -32,4 +32,11 @@ MODULE=core run two ":core is not an Android app module"
 app plain app
 rm "$work/plain/gradle/libs.versions.toml"
 run plain "uses neither yet"
+echo 'navigation-compose = "2.9"' >"$work/plain/gradle/libs.versions.toml"
+run plain "Navigation Compose discovery is pending"
+SIZES=412x915x0 run one "Invalid Android size"
+mkdir "$work/bin"
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/unshare"
+chmod +x "$work/bin/unshare"
+GITHUB_ACTIONS='' PATH="$work/bin:$PATH" run one "requires Linux network and process isolation"
 echo "Detection checks passed"

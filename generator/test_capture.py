@@ -65,6 +65,29 @@ class CaptureTest(unittest.TestCase):
         screens = json.loads(self.pack()['gallery.json'])['screens']
         self.assertEqual(screens[1]['id'], '0..openDialog__direct')
 
+    def test_android_metadata_and_theme_stay_out_of_flutter(self):
+        (self.out / 'android.json').write_text(json.dumps(dict(name='Sample News', version='2.0')))
+        self.save(schemaVersion=1, shots=[dict(self.shot, theme='Light')])
+        flutter = json.loads(self.pack()['gallery.json'])
+        self.assertEqual(flutter['app'], dict(name='Demo', version='1.0'))
+        self.assertEqual(flutter['screens'][0]['shots'][0]['theme'], 'Dark')
+        (self.out / 'pubspec.yaml').unlink()
+        self.save(schemaVersion=1, shots=[dict(self.shot, theme='Light'), dict(self.shot, theme='Dark', file='dialog.png')])
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(self.out, self.out, android=True)
+        with ZipFile(self.out / 'gallery.zip') as archive:
+            manifest = json.loads(archive.read('gallery.json'))
+        self.assertEqual(manifest['app'], dict(name='Sample News', version='2.0'))
+        shots = manifest['screens'][0]['shots']
+        self.assertEqual([s['theme'] for s in shots], ['Light', 'Dark'])
+        self.assertIs(type(shots[0]['width']), int)
+        self.assertIs(type(shots[0]['height']), int)
+
+    def test_android_requires_explicit_theme(self):
+        self.save(schemaVersion=1)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'theme'):
+            main(self.out, self.out, android=True)
+
     def test_malformed_records(self):
         for field, changes in [
             ('schemaVersion', dict(schemaVersion=2)), ('schemaVersion', dict(schemaVersion=True)),

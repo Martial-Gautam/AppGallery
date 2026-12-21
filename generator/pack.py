@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pack.py <out dir> <app dir> [start epoch] — build gallery.zip and report.json."""
+"""pack.py <out dir> <app dir> [start epoch] [--android] — build gallery.zip and report.json."""
 import collections, hashlib, json, pathlib, re, sys, time, zipfile
 from capture import read, slug
 from score import score
@@ -58,7 +58,7 @@ def call_sites(app):
             found.setdefault(str(f.relative_to(app)), []).append((code.count('\n', 0, m.start()) + 1, code.count('\n', 0, i) + 1))
     return found
 
-def main(out, app, started=None):
+def main(out, app, started=None, *, android=False):
     paths = (out / 'paths.txt').read_text().splitlines()
     if not paths: raise ValueError('No routes in paths.txt')
     runs = [(m + t, m, t) for t in ('', '_light') for m in NAMES if (out / (m + t)).is_dir()]
@@ -100,7 +100,13 @@ def main(out, app, started=None):
                     w, h, text = (float(x) for x in s['view'].split('x'))
                     if s['errorWidgets']: continue
                     name = f"shots/{run}/{s['file']}"; files[name] = out / run / s['file']
-                    yield dict(state=NAMES[mode], width=w, height=h, theme=themes[t], textScale=text, locale='en', file=name)
+                    theme = themes[t]
+                    if android:
+                        if not (w.is_integer() and h.is_integer()): raise ValueError('Android dimensions must be whole dp')
+                        w, h = int(w), int(h)
+                        theme = s.get('theme')
+                        if theme not in ('Light', 'Dark'): raise ValueError('Missing or invalid Android shot theme')
+                    yield dict(state=NAMES[mode], width=w, height=h, theme=theme, textScale=text, locale='en', file=name)
             why = 'failed' in r or None if p in direct else problem(r)
             if why and p not in direct and not t and not (mode == 'signedOut' and r.get('landed') == door): bad.setdefault(why, []).append(NAMES[mode])
             if why: continue
@@ -137,7 +143,7 @@ def main(out, app, started=None):
         pops.append(dict(id=f'{slug(p)}__{i}', title=name + (f' {used[name]}' if used[name] > 1 else ''), route=re.sub(r'^\+\d+\.+', '', p),
                          group='Notifications' if s['notice'] else 'Pages without a route' if s['page'] else 'Popups', shots=s['shots']))
 
-    sites, opened = call_sites(app), 0
+    sites, opened = ({} if android else call_sites(app)), 0
     lines = collections.defaultdict(set)
     for place in places: f, n = place.rsplit(':', 1); lines[f].add(int(n))
     for f, spans in sites.items():
@@ -147,13 +153,20 @@ def main(out, app, started=None):
     total = sum(map(len, sites.values()))
 
     assert len({s['id'] for s in pages + pops}) == len(pages + pops)
-    spec = (app / 'pubspec.yaml').read_text()
-    field = lambda k: (re.search(rf'^{k}: *["\']?([^\s"\'#]+)', spec, re.M) or ['', ''])[1]
+    if android:
+        info = json.loads((out / 'android.json').read_text())
+        if not isinstance(info, dict) or not all(isinstance(info.get(k), str) for k in ('name', 'version')):
+            raise ValueError('Invalid Android app metadata')
+        metadata = dict(name=info['name'], version=info['version'])
+    else:
+        spec = (app / 'pubspec.yaml').read_text()
+        field = lambda k: (re.search(rf'^{k}: *["\']?([^\s"\'#]+)', spec, re.M) or ['', ''])[1]
+        metadata = dict(name=field('name').replace('_', ' ').capitalize(), version=field('version').split('+')[0])
     target = out / 'gallery.zip'
     def write(screens):
         used = {s['file'] for x in screens for s in x['shots']}
         with zipfile.ZipFile(target, 'w') as z:
-            z.writestr('gallery.json', json.dumps(dict(app=dict(name=field('name').replace('_', ' ').capitalize(), version=field('version').split('+')[0]),
+            z.writestr('gallery.json', json.dumps(dict(app=metadata,
                        screens=screens, coverage=dict(rendered=len(pages), needsHelp=help_)), indent=1), zipfile.ZIP_DEFLATED)
             for name in used: z.write(files[name], name)
         return len(used)
@@ -206,11 +219,16 @@ if __name__ == '__main__':
             assert [(s['title'], s['route'], s['group']) for s in g['screens']] == [('Start', '/', 'Screens'), ('Hi there', '/', 'Notifications')], g['screens']
             assert g['coverage']['needsHelp'] == [dict(screen='Popups in b.dart', reason='did not open: line 2')], g['coverage']
             LIMIT = (out / 'gallery.zip').stat().st_size - 1  # too big: one size is kept
-            main(out, app)
+            # Keep the intentional size warning out of GitHub's run annotations.
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()) as log:
+                main(out, app)
+            assert 'one size only' in log.getvalue()
             assert len(zipfile.ZipFile(out / 'gallery.zip').namelist()) == 3
             LIMIT = 1e9
         print('self-check ok'); sys.exit()
     try:
-        main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else None)
+        main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else None,
+             android=sys.argv[4:] == ['--android'])
     except ValueError as error:
         sys.exit(f'::error::{error}')

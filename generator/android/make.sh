@@ -1,12 +1,15 @@
 #!/bin/bash
 # android/make.sh <app dir> <out dir> — the Android twin of make.sh, for apps
-# in Jetpack Compose. So far it finds the app module and checks the tools; the
-# build and the pictures come in the next steps of plan 6.
+# in Jetpack Compose with Navigation 3. Run on a copy of a trusted project.
 #
-# Settings, all optional: MODULE, the Gradle path of the app module (:app).
+# Settings, all optional: MODULE, the Gradle path of the app module (:app), and
+# DEFINES, one NAME=value a line, passed to Gradle as -P properties.
 set -uo pipefail
+started=$(date +%s)
+unset LLM_KEY
+here=$(cd "$(dirname "$0")" && pwd)
 cd "${1:?app dir}" || exit 1
-mkdir -p "${2:?out dir}"
+mkdir -p "${2:?out dir}" && out=$(cd "$2" && pwd) || exit 1
 stop() { echo "::error::$*"; exit 1; }
 
 [ -f settings.gradle ] || [ -f settings.gradle.kts ] ||
@@ -42,4 +45,54 @@ sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$(sed -n 's/^sdk\.dir=//p' local.propert
 [ -d "$sdk" ] || stop "Building Android apps needs the Android SDK. Set ANDROID_HOME to where it is."
 
 echo "app: $MODULE, navigation: $nav, Java $java, SDK $sdk"
-stop "Screenwalk found this Android app. Pictures of Android apps come in a later release."
+[ "$nav" = "Navigation 3" ] || stop "Android capture currently supports Navigation 3. Navigation Compose discovery is pending."
+export ANDROID_HOME="$sdk"
+read -ra sizes <<<"${SIZES:-412x915x1 800x1280x1 412x915x2}"
+for size in "${sizes[@]}"; do
+  [[ $size =~ ^[1-9][0-9]*x[1-9][0-9]*x([1-9][0-9]*(\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)$ ]] ||
+    stop "Invalid Android size. Use width x height x text scale, for example 412x915x1."
+done
+[ "${#sizes[@]}" -gt 0 ] || stop "Provide at least one Android size."
+
+# Check isolation before running any build code. Keep the hosted fallback
+# unprivileged, with the same namespace boundaries as Flutter capture.
+ns=(--net --pid --fork --mount-proc --kill-child)
+alone=(unshare -r "${ns[@]}")
+if ! "${alone[@]}" true 2>/dev/null; then
+  alone=(sudo -n unshare "${ns[@]}" setpriv --no-new-privs --reuid="$(id -u)" --regid="$(id -g)" --clear-groups)
+  if [ -z "${GITHUB_ACTIONS:-}" ] || ! "${alone[@]}" true 2>/dev/null; then
+    stop "Android capture requires Linux network and process isolation."
+  fi
+fi
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/sdk" "$work/home" || exit 1
+
+# The build needs the network, so it runs here, outside the isolation the
+# pictures will use, like flutter pub get in make.sh.
+[ -x gradlew ] || stop "Screenwalk builds Android apps with the project's Gradle wrapper. Add gradlew to $PWD."
+props=(); while IFS= read -r l; do [ -n "$l" ] && props+=("-P$l"); done <<<"${DEFINES:-}"
+SCREENWALK_SRC=$here/src timeout -k 15 40m ./gradlew --init-script "$here/screenwalk.init.gradle" "${props[@]}" "$MODULE:writeScreenwalkClasspath" >"$out/gradle.log" 2>&1 ||
+  { tail -30 "$out/gradle.log"; stop "The Gradle build of $MODULE failed. The end of its log is above."; }
+dir=${MODULE#:}; dir=${dir//://}
+classpath=$(cat "$dir/build/screenwalk.classpath") || stop "Gradle did not write the test classpath."
+java_bin=$(command -v java)
+# Robolectric resolves the app's files from the module folder.
+(cd "$dir" && timeout -k 5 10m java -cp "$classpath" screenwalk.FetchKt "$work/sdk") >>"$out/gradle.log" 2>&1 ||
+  { tail -20 "$out/gradle.log"; stop "Robolectric's Android jar could not be downloaded."; }
+tail -1 "$out/gradle.log"
+echo "Build and SDK preparation: $SECONDS s"
+capture=$SECONDS
+(cd "$dir" && "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+  HOME="$work/home" TMPDIR="$work/home" OUT="$work" SIZES="${sizes[*]}" \
+  "$java_bin" -Xmx2g -Djava.awt.headless=true -Duser.home="$work/home" -Djava.io.tmpdir="$work/home" \
+  -Drobolectric.dependency.dir="$work/sdk" -Droborazzi.test.record=true \
+  -cp "$classpath" org.junit.runner.JUnitCore screenwalk.Gallery) \
+  >"$out/capture.log" 2>&1 || {
+    rc=$?
+    [ "$rc" != 124 ] && [ "$rc" != 137 ] || stop "Android capture exceeded five minutes."
+    stop "Offline Android capture failed. See capture.log for the JUnit result."
+  }
+echo "Offline capture: $((SECONDS - capture)) s"
+python3 "$here/../pack.py" "$work" "$PWD" "$started" --android || exit 1
+cp "$work/report.json" "$work/gallery.zip" "$out/" || exit 1

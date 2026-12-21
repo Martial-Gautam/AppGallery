@@ -33,7 +33,7 @@ run() {
     cat "$work/log"
     return 1
   fi
-  grep -F "$3" "$work/log" || { cat "$work/log"; return 1; }
+  grep -Fq "$3" "$work/log" || { cat "$work/log"; return 1; }
 }
 
 run unsupported "" "AppGallery needs Linux network and process isolation."

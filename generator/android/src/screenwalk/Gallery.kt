@@ -1,5 +1,4 @@
-// Spike: opens an Android app's launcher Activity under Robolectric, finds its
-// screens, taps through them and saves a picture of each. Run with JUnitCore.
+// JUnitCore runs this inside the offline capture namespace.
 package screenwalk
 
 import android.app.Activity
@@ -24,16 +23,23 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowToast
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.lang.management.ManagementFactory
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import javax.imageio.ImageIO
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xhdpi")
 class Gallery {
     @get:Rule val compose = createEmptyComposeRule()
-    private val out = File(System.getenv("OUT") ?: "out").apply { mkdirs() }
+    private val out = File(requireNotNull(System.getenv("OUT")))
+    private val full = File(out, "full").apply { mkdirs() }
+    private val pages = linkedMapOf<String, JSONObject>()
+    private val sizes = requireNotNull(System.getenv("SIZES")).split(" ")
     private val born = ManagementFactory.getRuntimeMXBean().startTime
     private lateinit var scenario: ActivityScenario<Activity>
     private val seen = mutableSetOf<List<String>>()
@@ -52,11 +58,57 @@ class Gallery {
         }
     }
 
-    private fun shot(name: String) {
+    private fun File.save(value: String) {
+        val tmp = File(parentFile, "$name.new")
+        tmp.writeText(value)
+        Files.move(tmp.toPath(), toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    private fun shot(view: String = sizes.first()): JSONObject {
         settle()
-        val t = System.currentTimeMillis()
-        captureScreenRoboImage(File(out, "${"%02d".format(++shots)}_$name.png").path)
-        log("shot $name (${System.currentTimeMillis() - t} ms): ${texts().take(6)}")
+        val file = File(full, "shot-${++shots}.png")
+        captureScreenRoboImage(file.path)
+        val image = ImageIO.read(file)
+        val colors = mutableSetOf<Int>()
+        var light = 0L
+        var count = 0
+        for (y in 0 until image.height step 23) for (x in 0 until image.width step 17) {
+            val pixel = image.getRGB(x, y)
+            colors.add(pixel)
+            light += (pixel shr 16 and 255) + (pixel shr 8 and 255) + (pixel and 255)
+            count++
+        }
+        val config = RuntimeEnvironment.getApplication().resources.configuration
+        val dark = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return JSONObject().put("file", file.name).put("view", view)
+            .put("theme", if (dark) "Dark" else "Light")
+            .put("colors", colors.size).put("bright", light / (765.0 * count))
+            .put("errors", JSONArray()).put("errorWidgets", 0)
+    }
+
+    private fun page(base: String): String {
+        var route = base
+        var n = 1
+        while (route in pages) route = "$base-${++n}"
+        pages[route] = JSONObject().put("schemaVersion", 1).put("path", route)
+            .put("target", route).put("landed", route).put("home", "/").put("reached", true)
+            .put("shots", JSONArray().put(shot())).put("texts", JSONArray(texts()))
+            .put("popups", JSONArray()).put("done", false)
+        savePage(route)
+        File(out, "paths.txt").save(pages.keys.joinToString("\n"))
+        return route
+    }
+
+    private fun savePage(route: String) {
+        val slug = if (route == "/") "root" else route.drop(1)
+        File(full, "$slug.json").save(pages.getValue(route).toString())
+    }
+
+    private fun route(type: Class<*>): String {
+        val name = type.simpleName.removeSuffix("Key").lowercase().replace(Regex("[^a-z0-9_-]"), "-")
+        return "/" + if (name.isBlank() || name == "root") "screen" else name
     }
 
     private fun texts(): List<String> = compose
@@ -91,7 +143,8 @@ class Gallery {
         val loader = javaClass.classLoader!!
         val navKey = Class.forName("androidx.navigation3.runtime.NavKey", false, loader)
         // The project's own outputs, not the libraries in Gradle's cache.
-        val own = System.getProperty("java.class.path").split(File.pathSeparator).map(::File).filter { "/.gradle/" !in it.path }
+        val own = System.getProperty("java.class.path").orEmpty().split(File.pathSeparator)
+            .map(::File).filter { "/.gradle/" !in it.path }
         val names = own.flatMap { f ->
             if (f.isDirectory) f.walk().filter { it.extension == "class" }.map { it.relativeTo(f).path }.toList()
             else if (f.extension == "jar") java.util.jar.JarFile(f).use { j -> j.entries().toList().map { it.name }.filter { it.endsWith(".class") } }
@@ -103,17 +156,9 @@ class Gallery {
             .distinct()
     }
 
-    private fun sample(c: Class<*>): Any? {
-        runCatching { return c.getField("INSTANCE").get(null) }
-        val k = c.constructors.filter { !it.isSynthetic }.maxByOrNull { it.parameterCount } ?: return null
-        return k.newInstance(*k.parameterTypes.map<Class<*>, Any?> { t ->
-            when (t) { String::class.java -> "1"; Int::class.java -> 1; Long::class.java -> 1L; Boolean::class.java -> false; else -> null }
-        }.toTypedArray())
-    }
-
     private fun back() = scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
 
-    /** Taps each control once; saves each dialog, toast or screen it opens. */
+    /** Parameterized destinations are reached with arguments from actual taps. */
     private fun explore(name: String, depth: Int) {
         val n = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
         log("$name: $n controls")
@@ -123,20 +168,28 @@ class Gallery {
             val before = stacks.map { it.toList() }
             val nodes = compose.onAllNodes(hasClickAction())
             if (i >= nodes.fetchSemanticsNodes().size) break
-            ShadowToast.reset()
-            runCatching { nodes[i].performClick() }.onFailure { log("tap $i failed: ${it.message}"); return@onFailure }
+            if (runCatching { nodes[i].performClick() }.isFailure) continue
             compose.waitForIdle()
             val dialog = compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
             val moved = stacks.map { it.toList() } != before
-            val toast = ShadowToast.getTextOfLatestToast()
             when {
-                dialog -> { shot("${name}__dialog$i"); back() }
-                toast != null -> log("$name tap $i: toast \"$toast\"")
+                dialog -> {
+                    val dialogShot = shot()
+                    pages.getValue(name).getJSONArray("popups").put(JSONObject()
+                        .put("id", "dialog$i").put("name", "Dialog").put("page", false)
+                        .put("places", JSONArray()).put("texts", JSONArray(texts()))
+                        .put("shots", JSONArray().put(dialogShot)))
+                    savePage(name)
+                    back()
+                    restore(before)
+                }
                 moved -> {
                     val key = stacks.withIndex().first { (s, st) -> st.toList() != before[s] }.value.lastOrNull()
-                    val where = "${name}__to_${key?.javaClass?.simpleName}"
                     settle()
-                    if (seen.add(texts().take(10))) { shot(where); if (depth < 1) explore(where, depth + 1) }
+                    if (key != null && seen.add(texts().take(10))) {
+                        val where = page(route(key.javaClass))
+                        if (depth < 1) explore(where, depth + 1)
+                    }
                     restore(before); settle()
                 }
             }
@@ -150,34 +203,54 @@ class Gallery {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
         scenario = ActivityScenario.launch(intent)
-        shot("start")
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        File(out, "android.json").save(JSONObject()
+            .put("name", context.applicationInfo.loadLabel(context.packageManager).toString())
+            .put("version", info.versionName.orEmpty()).toString())
+        setView(sizes.first(), false)
+        page("/")
         seen += texts().take(10)
 
         val keys = navKeys()
-        log("screen keys: ${keys.map { it.name }}")
         val stacks = backStacks()
-        log("back stacks found: ${stacks.size} ${stacks.map { it.toList() }}")
-        File(out, "paths.txt").writeText(keys.joinToString("\n") { it.name })
+        check(stacks.isNotEmpty()) { "No active Navigation 3 back stack found" }
+        log("${keys.size} keys, ${stacks.size} back stacks")
 
         // Open each key straight away: push it on the stack that is on screen.
         for (k in keys) {
-            val key = runCatching { sample(k) }.getOrNull() ?: run { log("no sample for ${k.name}"); null } ?: continue
+            val key = runCatching { k.getField("INSTANCE").get(null) }.getOrNull() ?: continue
             val home = texts()
             val stack = stacks.firstOrNull { st -> st.add(key); compose.waitForIdle(); (texts() != home).also { if (!it) st.removeAt(st.lastIndex) } }
-            if (stack == null) { log("pushing $key changed nothing"); continue }
-            shot("key_${k.simpleName}")
+            if (stack == null) continue
+            settle()
+            if (seen.add(texts().take(10))) page(route(k))
             stack.removeAt(stack.lastIndex)
+            settle()
         }
 
-        explore("start", 0)
+        explore("/", 0)
+        scenario.close()
+        scenario = ActivityScenario.launch(intent)
+        val home = pages.getValue("/").getJSONArray("shots")
+        for (view in sizes.drop(1)) {
+            setView(view, false)
+            home.put(shot(view))
+        }
+        setView(sizes.first(), true)
+        home.put(shot())
+        for ((route, record) in pages) {
+            record.put("done", true)
+            savePage(route)
+        }
+        scenario.close()
+        log("${pages.size} pages, $shots pictures")
+    }
 
-        RuntimeEnvironment.setQualifiers("w800dp-h1280dp-xhdpi")
-        scenario.recreate(); shot("start_tablet")
-        RuntimeEnvironment.setQualifiers("w412dp-h915dp-night-xhdpi")
-        scenario.recreate(); shot("start_dark")
-        RuntimeEnvironment.setQualifiers("w412dp-h915dp-notnight-xhdpi"); scenario.recreate()
-        RuntimeEnvironment.setFontScale(2f)
-        scenario.recreate(); shot("start_text2")
-        log("done")
+    private fun setView(view: String, dark: Boolean) {
+        val (w, h, scale) = view.split("x")
+        val night = if (dark) "night" else "notnight"
+        RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-$night-xhdpi")
+        RuntimeEnvironment.setFontScale(scale.toFloat())
+        scenario.recreate()
     }
 }
