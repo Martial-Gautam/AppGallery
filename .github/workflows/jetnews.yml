@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   jetnews:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +31,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install the sample's Android SDK
-        run: sdkmanager "platforms;android-37.2" "build-tools;36.1.0"
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.1.0"'
       - id: gallery
         uses: ./appgallery
         with: { app-dir: samples/JetNews, publish: "false" }
