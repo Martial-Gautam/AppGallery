@@ -36,7 +36,11 @@ internal class ComposeGraph private constructor(private val controller: Any) {
             }
             val route = node.get("Route") as? String ?: return
             val args = node.get("Arguments") as Map<*, *>
-            val required = args.values.filterNotNull().any { arg ->
+            // String placeholders without an explicit navArgument are absent
+            // from getArguments(), but navigating by ID still needs the value.
+            val implicit = Regex("\\{([^}]+)}").findAll(route.substringBefore('?'))
+                .any { it.groupValues[1] !in args }
+            val required = implicit || args.values.filterNotNull().any { arg ->
                 arg.javaClass.getMethod("isNullable").invoke(arg) == false &&
                     arg.javaClass.getMethod("isDefaultValuePresent").invoke(arg) == false
             }
