@@ -11,9 +11,27 @@ import androidx.navigation.compose.*
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import java.net.URL
+import java.util.concurrent.FutureTask
+import org.json.JSONArray
 
 @HiltAndroidApp class RoutesApp : Application()
-class Catalog @Inject constructor() { val item = "42" }
+class Catalog @Inject constructor() {
+    val item = "42"
+
+    fun library(): String {
+        val base = System.getenv("SCREENWALK_SUPABASE_URL") ?: return "Library"
+        val request = FutureTask {
+            val url = URL("$base/rest/v1/books?select=id,authors(name)")
+            JSONArray(url.readText())
+        }
+        Thread(request).start()
+        val books = request.get()
+        if (books.length() == 0) return "No books"
+        check(books.length() == 3 && books.getJSONObject(0).getJSONObject("authors").getString("name") == "Ada")
+        return "3 books by Ada"
+    }
+}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -41,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     Text(if (it.arguments?.getString("bookId") == catalog.item) "Book" else "Not found")
                 }
                 composable("absent") { Text("Item not found") }
+                composable("library") { Text(remember { catalog.library() }) }
                 composable("unknown/{id}") { Text("Not found") }
             }
         }

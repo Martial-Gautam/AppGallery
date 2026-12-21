@@ -39,7 +39,8 @@ import javax.imageio.ImageIO
 class Gallery {
     @get:Rule val compose = createEmptyComposeRule()
     private val out = File(requireNotNull(System.getenv("OUT")))
-    private val full = File(out, "full").apply { mkdirs() }
+    private val empty = System.getenv("SCREENWALK_STATE") == "empty"
+    private val records = File(out, if (empty) "empty" else "full").apply { mkdirs() }
     private val pages = linkedMapOf<String, JSONObject>()
     private val sizes = requireNotNull(System.getenv("SIZES")).split(" ")
     private val born = ManagementFactory.getRuntimeMXBean().startTime
@@ -85,7 +86,7 @@ class Gallery {
         check(compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
             "Screen still loading after five seconds"
         }
-        val file = File(full, "shot-${++shots}.png")
+        val file = File(records, "shot-${++shots}.png")
         captureScreenRoboImage(file.path)
         val image = ImageIO.read(file)
         val colors = mutableSetOf<Int>()
@@ -115,13 +116,13 @@ class Gallery {
             .put("shots", JSONArray().put(shot())).put("texts", JSONArray(texts()))
             .put("popups", JSONArray()).put("done", false)
         savePage(route)
-        File(out, "paths.txt").save(pages.keys.joinToString("\n"))
+        if (!empty) File(out, "paths.txt").save(pages.keys.joinToString("\n"))
         return route
     }
 
     private fun savePage(route: String) {
         val slug = if (route == "/") "root" else route.drop(1)
-        File(full, "$slug.json").save(pages.getValue(route).toString())
+        File(records, "$slug.json").save(pages.getValue(route).toString())
     }
 
     private fun route(type: Class<*>): String {
@@ -385,6 +386,14 @@ class Gallery {
         page("/")
         val stacks = backStacks()
         if (stacks.isNotEmpty()) navigation3(stacks) else composeRoutes()
+        if (empty) {
+            for ((route, record) in pages) {
+                record.put("done", true)
+                savePage(route)
+            }
+            scenario.close()
+            return
+        }
         File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
         scenario.close()
         scenario = ActivityScenario.launch(intent)

@@ -52,7 +52,10 @@ runs:
       run: |
         # Emoji and other scripts need fonts; apps with a local database need SQLite.
         sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji libsqlite3-dev pngquant >/dev/null 2>&1 || echo "::warning::some fonts could not be installed"
-        [ -f pubspec.yaml ] || exit 0 # an Android app: generator/android/make.sh checks its tools
+        if [ ! -f pubspec.yaml ]; then
+          [ -f screenwalk-fixtures.json ] || exit 0
+          command -v dart >/dev/null && exit 0
+        fi
         command -v flutter >/dev/null && [ -z "$VERSION" ] && exit 0
         root=$(git rev-parse --show-toplevel)
         number='[0-9]+\.[0-9]+\.[0-9]+'

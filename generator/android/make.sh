@@ -57,8 +57,10 @@ done
 # unprivileged, with the same namespace boundaries as Flutter capture.
 ns=(--net --pid --fork --mount-proc --kill-child)
 alone=(unshare -r "${ns[@]}")
+drop=()
 if ! "${alone[@]}" true 2>/dev/null; then
-  alone=(sudo -n unshare "${ns[@]}" setpriv --no-new-privs --reuid="$(id -u)" --regid="$(id -g)" --clear-groups)
+  drop=(setpriv --no-new-privs --reuid="$(id -u)" --regid="$(id -g)" --clear-groups)
+  alone=(sudo -n unshare "${ns[@]}" "${drop[@]}")
   if [ -z "${GITHUB_ACTIONS:-}" ] || ! "${alone[@]}" true 2>/dev/null; then
     stop "Android capture requires Linux network and process isolation."
   fi
@@ -66,6 +68,18 @@ fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/sdk" "$work/home" || exit 1
+runner=()
+if [ -f screenwalk-fixtures.json ]; then
+  dart compile exe "$here/fixtures.dart" -o "$work/fixtures" || stop "Android Supabase fixtures require the Dart SDK."
+  runner=("$work/fixtures" "$PWD")
+  # Bring up only lo in the new namespace, then drop privileges before app code.
+  loop=(/bin/sh -c '/usr/sbin/ip link set lo up && exec "$@"' loopback)
+  if [ "${#drop[@]}" = 0 ]; then
+    alone+=( "${loop[@]}" )
+  else
+    alone=(sudo -n unshare "${ns[@]}" "${loop[@]}" "${drop[@]}")
+  fi
+fi
 if [ -f screenwalk-arguments.json ]; then
   cp screenwalk-arguments.json "$work/arguments.json" || stop "Could not read the sample navigation arguments."
 fi
@@ -87,7 +101,7 @@ echo "Build and SDK preparation: $SECONDS s"
 capture=$SECONDS
 (cd "$dir" && "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
   HOME="$work/home" TMPDIR="$work/home" OUT="$work" SIZES="${sizes[*]}" \
-  "$java_bin" -Xmx2g -Djava.awt.headless=true -Duser.home="$work/home" -Djava.io.tmpdir="$work/home" \
+  "${runner[@]}" "$java_bin" -Xmx2g -Djava.awt.headless=true -Duser.home="$work/home" -Djava.io.tmpdir="$work/home" \
   -Drobolectric.dependency.dir="$work/sdk" -Droborazzi.test.record=true \
   -cp "$classpath" org.junit.runner.JUnitCore screenwalk.Gallery) \
   >"$out/capture.log" 2>&1 || {

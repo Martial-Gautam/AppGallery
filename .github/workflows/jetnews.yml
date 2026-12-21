@@ -48,6 +48,7 @@ jobs:
         uses: ./appgallery
         with:
           app-dir: samples/${{ matrix.sample }}
+          flutter-version: '3.44.9'
           publish: "false"
       - name: Verify the sample's tracked files are unchanged
         run: git -C samples diff --exit-code HEAD
@@ -58,7 +59,7 @@ jobs:
           ANDROID_GALLERY: ${{ steps.gallery.outputs.gallery }}
         run: |
           test -s "$ANDROID_GALLERY"
-          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          [ -d "$RUNNER_TEMP/flutter" ] || git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
           flutter pub get --enforce-lockfile
           flutter test --no-pub test/jetnews_test.dart

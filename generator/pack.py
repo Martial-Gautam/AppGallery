@@ -158,6 +158,9 @@ def main(out, app, started=None, *, android=False):
         if not isinstance(info, dict) or not all(isinstance(info.get(k), str) for k in ('name', 'version')):
             raise ValueError('Invalid Android app metadata')
         metadata = dict(name=info['name'], version=info['version'])
+        reads = {m: int(f.read_text()) for m in ('full', 'empty') if (f := out / f'{m}.reads').exists()}
+        report['fixtures'] = dict(adapter='supabase' if reads else None, reads=reads,
+                                  unsupported=[m for m in NAMES if m not in report['states']])
         if 'navigation' in info:
             report['navigation'] = info['navigation']
             report['navigation']['unresolved'] = len(info.get('missed', []))

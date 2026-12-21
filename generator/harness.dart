@@ -107,15 +107,8 @@ class FakeNet extends HttpOverrides {
         final saved = [for (final s in sent is List ? sent : [sent]) {...?row, ...(s as Map).cast<String, dynamic>()}];
         return _json(201, one ? saved.firstOrNull ?? {} : saved);
       }
-      // Empty still has the signed-in person's own profile row.
-      final self = table == world.schema.account || q['id'] == 'eq.$me';
-      final rows = full
-          ? world.query(table, q)
-          : self ? world.query(table, q, onlyMine: true) : <Row>[];
-      if (!one) return _json(200, rows);
-      return rows.isEmpty
-          ? _json(406, {'code': 'PGRST116', 'message': 'no rows', 'details': '0 rows'})
-          : _json(200, rows.first);
+      final (status, result) = world.read(table, q, full: full, single: one);
+      return _json(status, result);
     }
     return _json(200, {});
   }

@@ -27,7 +27,17 @@ void main() {
       final nav = metrics['navigation'] as Map;
       expect(nav['adapter'], sample == 'JetNews' ? 'navigation3' : 'compose');
       expect(nav['unresolved'], gallery.needsHelp.length);
-      if (sample != 'RouteChecks') expect(gallery.needsHelp, isEmpty);
+      final fixtures = metrics['fixtures'] as Map;
+      expect(
+        fixtures['unsupported'],
+        containsAll(['offline', 'loading', 'signedOut', 'error']),
+      );
+      if (sample != 'RouteChecks') {
+        expect(gallery.needsHelp, isEmpty);
+        expect(fixtures['unsupported'], contains('empty'));
+        expect(fixtures['adapter'], isNull);
+        expect(metrics['states'].keys, ['full']);
+      }
       switch (sample) {
         case 'JetNews':
           expect(
@@ -68,7 +78,20 @@ void main() {
             unorderedEquals(['/', '/direct-messages', '/articles', '/groups']),
           );
         case 'RouteChecks':
-          expect(routes, unorderedEquals(['/', '/item', '/book']));
+          expect(routes, unorderedEquals(['/', '/item', '/book', '/library']));
+          expect(fixtures['adapter'], 'supabase');
+          expect(fixtures['reads'].keys, unorderedEquals(['full', 'empty']));
+          expect(metrics['fullVsEmpty'], {'comparable': 4, 'sameText': 3});
+          for (final route in ['/library', '/book']) {
+            final page = gallery.screens.singleWhere((s) => s.route == route);
+            expect(page.shots.map((s) => s.look.state), ['Full', 'Empty']);
+            final full = gallery.picture(page.shots.first);
+            final empty = gallery.picture(page.shots.last);
+            expect(
+              empty,
+              route == '/book' ? equals(full) : isNot(equals(full)),
+            );
+          }
           expect(nav['detailReplayed'], true);
           expect(nav['fixtures'], 1);
           expect(

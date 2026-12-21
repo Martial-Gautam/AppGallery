@@ -15,15 +15,48 @@ const _names = ['Alex Morgan', 'Priya Nair', 'Kenji Sato', 'Maria Silva'];
 typedef Row = Map<String, Object?>;
 
 class World {
-  World(this.schema, [String? fixtures, this.role])
+  factory World.capture(Schema schema, String? fixtures, [String? role]) {
+    final explicit = fixtures?.endsWith('/screenwalk-fixtures.json') ?? false;
+    final world = World(schema, fixtures, role, explicit ? DateTime.utc(2025, 1, 15, 12) : null);
+    if (explicit) {
+      for (final entry in world.saved.entries) {
+        if (entry.key == '_params' || entry.key.startsWith('rpc:')) continue;
+        final rows = entry.value;
+        if (rows is! List || rows.any((r) => r is! Map)) {
+          throw const FormatException('Expected a list of records for each fixture table');
+        }
+      }
+      // Freeze the generated rows before filtering. A lookup for an unknown
+      // ID must not manufacture a new record or change an existing relation.
+      final generated = {
+        for (final table in schema.tables.keys)
+          if (!world.saved.containsKey(table)) table: world.query(table, const {}),
+      };
+      world.saved.addAll(generated);
+    }
+    return world;
+  }
+
+  World(this.schema, [String? fixtures, this.role, this.clock])
       : saved = fixtures == null || !File(fixtures).existsSync()
             ? const {}
             : (jsonDecode(File(fixtures).readAsStringSync()) as Map)['rows'] as Map<String, dynamic>;
   final Schema schema;
+  final DateTime? clock;
   final Map<String, dynamic> saved;
 
   /// What the account's "role" is, for a page that only some may open.
   final String? role;
+
+  /// Supabase table reads shared by Flutter's HTTP override and Android loopback.
+  (int, Object) read(String table, Map<String, String> q, {required bool full, bool single = false}) {
+    final self = table == schema.account || q['id'] == 'eq.$me';
+    final rows = full ? query(table, q) : self ? query(table, q, onlyMine: true) : <Row>[];
+    if (!single) return (200, rows);
+    return rows.isEmpty
+        ? (406, {'code': 'PGRST116', 'message': 'no rows', 'details': '0 rows'})
+        : (200, rows.first);
+  }
 
   List<Row> query(String table, Map<String, String> q, {int n = 3, bool onlyMine = false}) {
     final cols = splitTop(q['select'] ?? '*').map((c) => c.trim()).toList();
@@ -155,6 +188,14 @@ class World {
     }
     if (t.endsWith('[]')) return <Object?>[];
     final target = schema.refs['$table.$c'];
+    if (clock != null && target != null && target != table) {
+      final parents = saved[target] as List?;
+      final key = schema.keys[target] ?? 'id';
+      if (parents != null) return parents.isEmpty ? null : parents[i % parents.length][key];
+      if (schema.tables[target]?.containsKey(key) == true && !schema.refs.containsKey('$target.$key')) {
+        return value(target, key, i);
+      }
+    }
     if (c == schema.keys[table] && table == schema.account || schema.isPerson(table, c) && (must || i == 0)) {
       return i == 0 ? me : fakeId(i + 1);
     }
@@ -184,12 +225,12 @@ class World {
       final plain = RegExp('^(created|updated|starts|start|sent|taken|last|joined|posted)').hasMatch(c);
       if (!plain && !must) return null; // deleted_at, cancelled_at, ended_at…
       final days = c.startsWith('start') ? 2 + i : -i;
-      return DateTime.now().toUtc().add(Duration(days: days, hours: -1)).toIso8601String();
+      return (clock ?? DateTime.now()).toUtc().add(Duration(days: days, hours: -1)).toIso8601String();
     }
     if (t == 'date') {
       if (c.contains('birth')) return '${1960 + i * 14}-0${i + 1}-15';
       final ahead = RegExp('start|end|due|event|until|expir').hasMatch(c);
-      return '${DateTime.now().add(Duration(days: ahead ? 4 + i : -30 * (i + 1)))}'.split(' ').first;
+      return '${(clock ?? DateTime.now()).add(Duration(days: ahead ? 4 + i : -30 * (i + 1)))}'.split(' ').first;
     }
     if (t.startsWith('time')) return '10:00:00';
     if (RegExp('^(int|bigint|smallint|serial)').hasMatch(t)) return 3 + i;

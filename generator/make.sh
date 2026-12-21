@@ -16,6 +16,10 @@ mkdir -p "${2:?out dir}"; out=$(cd "$2" && pwd)
 export ABOUT=${ABOUT:-} FIXTURES=$out/fixtures.json OUT=$out FLUTTER_TEST=true UNIT_TEST_ASSETS=$PWD/build/flutter_assets
 ENTRY=${ENTRY:-lib/main.dart} PREFS=${PREFS:-'{}'} PARALLEL=${PARALLEL:-$(nproc)}
 key=${LLM_KEY:-}; unset LLM_KEY # kept from the app while it runs; its build still shares this step
+if [ -f screenwalk-fixtures.json ]; then
+  export FIXTURES="$PWD/screenwalk-fixtures.json"
+  key=
+fi
 [ -n "${LIGHT_PREFS:-}" ] || LIGHT_PREFS=$PREFS
 export PREFS
 stop() { echo "::error::$*"; exit 1; }
