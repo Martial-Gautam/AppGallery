@@ -123,6 +123,25 @@ void main() {
           final image = (await codec.getNextFrame()).image;
           expect(image.width, shot.look.width * 2);
           expect(image.height, shot.look.height * 2);
+          if (sample == 'Jetsnack' &&
+              home.shots.contains(shot) &&
+              shot.look.width == 412 &&
+              shot.look.height == 915) {
+            // The pinned launcher can settle while the Chips image is
+            // still a solid placeholder. Sample inside the circle, away from text.
+            final pixels = (await image.toByteData())!;
+            final colors = <int>{};
+            for (var y = 1060; y < 1180; y += 6) {
+              for (var x = 108; x < 228; x += 6) {
+                colors.add(pixels.getUint32((y * image.width + x) * 4));
+              }
+            }
+            expect(
+              colors.length,
+              greaterThan(40),
+              reason: 'Missing Chips thumbnail',
+            );
+          }
           if (sample == 'JetNews' && shot == small) {
             // The pinned fixture's story artwork has a broad palette. A toolbar
             // with a spinner decoded correctly but had only 11 sampled colors.

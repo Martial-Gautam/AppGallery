@@ -243,7 +243,6 @@ class Gallery {
     private fun restart() {
         scenario.close()
         scenario = ActivityScenario.launch(intent)
-        setView(sizes.first(), false)
         settle()
     }
 
@@ -377,12 +376,11 @@ class Gallery {
         isDebugInspectorInfoEnabled = true
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
-        scenario = ActivityScenario.launch(intent)
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val metadata = JSONObject()
             .put("name", context.applicationInfo.loadLabel(context.packageManager).toString())
             .put("version", info.versionName.orEmpty())
-        setView(sizes.first(), false)
+        launchView(sizes.first(), false)
         page("/")
         val stacks = backStacks()
         if (stacks.isNotEmpty()) navigation3(stacks) else composeRoutes()
@@ -395,14 +393,14 @@ class Gallery {
             return
         }
         File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
-        scenario.close()
-        scenario = ActivityScenario.launch(intent)
         val home = pages.getValue("/").getJSONArray("shots")
         for (view in sizes.drop(1)) {
-            setView(view, false)
+            scenario.close()
+            launchView(view, false)
             home.put(shot(view))
         }
-        setView(sizes.first(), true)
+        scenario.close()
+        launchView(sizes.first(), true)
         home.put(shot())
         for ((route, record) in pages) {
             record.put("done", true)
@@ -412,11 +410,13 @@ class Gallery {
         log("${pages.size} pages, $shots pictures")
     }
 
-    private fun setView(view: String, dark: Boolean) {
+    // Configure before launch. Recreating a live activity mid-decode can
+    // cancel image requests even after Compose reports stable text.
+    private fun launchView(view: String, dark: Boolean) {
         val (w, h, scale) = view.split("x")
         val night = if (dark) "night" else "notnight"
         RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-$night-xhdpi")
         RuntimeEnvironment.setFontScale(scale.toFloat())
-        scenario.recreate()
+        scenario = ActivityScenario.launch(intent)
     }
 }
