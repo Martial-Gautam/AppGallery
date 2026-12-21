@@ -272,6 +272,19 @@ android/compose-samples, `924e1b5`, Apache-2.0.
   ubuntu-latest image first; don't assume.
 - Check: the Flutter sample run (Wardline) is unchanged, and an Android repo
   reaches the Android path.
+- **Done 2026-12-21.**
+  - `action.yml` runs `generator/android/make.sh` when the app folder has no
+    `pubspec.yaml`. The Flutter setup step stops after the fonts, which
+    Robolectric needs too.
+  - `android/make.sh` finds the app module (or uses `module`), then requires
+    Navigation Compose or Navigation 3, Java 17+ and an SDK. For now it ends
+    with "Pictures of Android apps come in a later release."
+  - The JDK and SDK are only checked, not installed. GitHub documents both on
+    ubuntu-latest; Step 7's CI run confirms it.
+  - Checks: `android/check_detect.sh` (6 cases, now in `try.yml`'s
+    self-checks) and Jetnews (`:app, Navigation 3, Java 21`).
+    `check_isolation.sh` still passes. The Wardline run in `try.yml` checks
+    the Flutter path on the next push.
 
 ### 2. Build without touching the app
 
@@ -447,6 +460,10 @@ becomes 10 once Step 0 replaces the estimates with measurements.
 
 ## Questions for the owner
 
+Answered 2026-12-21: Compose first (XML Views later), and the defaults on the
+other three: no Full data for non-Supabase backends in v1, Jetnews first, and
+`v0.3.0` of the same Action.
+
 1. Is Compose + Navigation Compose the right first target, with XML Views
    later?
 2. Is "no Full data for non-Supabase backends in v1" acceptable?
@@ -457,7 +474,7 @@ becomes 10 once Step 0 replaces the estimates with measurements.
 ## Progress
 
 - [x] 0 Spike: go (results above)
-- [ ] 1 Detect
+- [x] 1 Detect
 - [ ] 2 Build
 - [ ] 3 Harness
 - [ ] 4 Fake backend
