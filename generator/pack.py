@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""pack.py <out dir> <app dir> — the run's pictures as <out dir>/gallery.zip."""
-import collections, hashlib, json, pathlib, re, sys, zipfile
+"""pack.py <out dir> <app dir> [start epoch] — build gallery.zip and report.json."""
+import collections, hashlib, json, pathlib, re, sys, time, zipfile
+from capture import read, slug
+from score import score
 
 NAMES = {'full': 'Full', 'empty': 'Empty', 'loading': 'Loading', 'error': 'Error', 'offline': 'Offline', 'signedOut': 'Signed out'}
 
 LIMIT = 95e6 # bytes; publish.sh refuses 99 MB
-
-def slug(p): return 'root' if p == '/' else re.sub(r'[^A-Za-z0-9_.-]+', '_', p[1:].replace('/', '.'))
 
 def title(p):
     """/event/:id -> Event; /e/:code -> E link."""
@@ -58,14 +58,19 @@ def call_sites(app):
             found.setdefault(str(f.relative_to(app)), []).append((code.count('\n', 0, m.start()) + 1, code.count('\n', 0, i) + 1))
     return found
 
-def main(out, app):
-    paths = (out / 'paths.txt').read_text().split('\n')
+def main(out, app, started=None):
+    paths = (out / 'paths.txt').read_text().splitlines()
+    if not paths: raise ValueError('No routes in paths.txt')
     runs = [(m + t, m, t) for t in ('', '_light') for m in NAMES if (out / (m + t)).is_dir()]
     runs.sort(key=lambda r: (r[2] != '', list(NAMES).index(r[1])))
-    data = {(run, p): json.loads(f.read_text()) for run, _, _ in runs for p in paths if (f := out / run / f'{slug(p)}.json').exists()}
+    data = {(run, p): read(f, expected=p, images=True) for run, _, _ in runs for p in paths if (f := out / run / f'{slug(p)}.json').exists()}
+    report = score(paths, [run for run, _, _ in runs], data)
     # Popups and screens that were opened straight from the code.
     direct = [p for p in ((out / 'openers.txt').read_text().split() if (out / 'openers.txt').exists() else [])]
-    data |= {(run, p): r for run, _, _ in runs for f in (out / run).glob('_*.json') if (r := json.loads(f.read_text())).get('path') in direct for p in [r['path']]}
+    for run, _, _ in runs:
+        for p in direct:
+            f = out / run / f'_{slug(p)}.json'
+            if f.exists(): data[run, p] = read(f, expected=p, images=True)
     digest = lambda run, s: hashlib.sha1((out / run / s['file']).read_bytes()).digest()
 
     # An app that looks the same in light and dark has one theme: name it by its brightness.
@@ -153,14 +158,20 @@ def main(out, app):
             for name in used: z.write(files[name], name)
         return len(used)
     pictures = write(pages + pops)
+    reduced = target.stat().st_size > LIMIT
     # GitHub keeps no file over 100 MB, so a gallery that big keeps one size.
-    if target.stat().st_size > LIMIT:
+    if reduced:
         size = lambda s: (s['width'], s['height'], s['textScale'])
         first = collections.Counter(size(s) for x in pages + pops for s in x['shots']).most_common(1)[0][0]
         # A screen without that size keeps its own first size, so none goes missing.
         pictures = write([dict(x, shots=[s for s in x['shots'] if size(s) == (first if any(size(t) == first for t in x['shots']) else size(x['shots'][0]))]) for x in pages + pops])
         print('::warning::The gallery was too big for GitHub, so it has one size only. Give fewer sizes in "sizes" to keep more.')
         if target.stat().st_size > LIMIT: sys.exit('::error::The gallery is too big for GitHub even at one size. Set "sizes" to one size.')
+    report.update(schemaVersion=1, rendered=len(pages), entries=len(pages) + len(pops),
+                  popupSites=dict(opened=opened, total=total), pictures=pictures,
+                  galleryBytes=target.stat().st_size, reducedToOneSize=reduced)
+    if started is not None: report['generatorSeconds'] = int(time.time()) - started
+    (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(f'{len(pages)} of {len(paths)} pages, {len(pops)} popups and notifications, {opened} of {total} places that open one, '
           f'{pictures} pictures, {target.stat().st_size / 1e6:.1f} MB')
     if one_theme: print(f'one theme only ({themes[""]}): light and dark look the same. If the app stores its own theme choice, set light-prefs.')
@@ -199,4 +210,7 @@ if __name__ == '__main__':
             assert len(zipfile.ZipFile(out / 'gallery.zip').namelist()) == 3
             LIMIT = 1e9
         print('self-check ok'); sys.exit()
-    main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
+    try:
+        main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else None)
+    except ValueError as error:
+        sys.exit(f'::error::{error}')

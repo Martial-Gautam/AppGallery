@@ -28,6 +28,7 @@ jobs:
           bash android/check_detect.sh
           python3 make_fixtures.py
           python3 pack.py
+          python3 -m unittest test_capture
           python3 sections.py
           python3 openers.py
       - uses: actions/checkout@v7
@@ -39,12 +40,15 @@ jobs:
       - id: gallery
         uses: ./appgallery
         with: { app-dir: app/app, publish: "false" }
+      - name: Check Flutter capture and archive compatibility
+        run: bash appgallery/generator/check_flutter.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: gallery
           path: |
             ${{ runner.temp }}/appgallery/gallery.zip
+            ${{ runner.temp }}/appgallery/report.json
             ${{ runner.temp }}/appgallery/*.log
             ${{ runner.temp }}/appgallery/*/*.log
             ${{ runner.temp }}/appgallery/*/*.json

@@ -9,6 +9,7 @@
 # Settings, all optional (action.yml explains them): ABOUT, ENTRY, DEFINES,
 # PREFS, LIGHT_PREFS, LLM_KEY, SIZES, PARALLEL, and ROUTES to make only some.
 set -uo pipefail
+started=$(date +%s)
 here=$(cd "$(dirname "$0")" && pwd)
 cd "${1:?app dir}" || exit 1
 mkdir -p "${2:?out dir}"; out=$(cd "$2" && pwd)
@@ -157,7 +158,7 @@ page() { # page <state> <route> <name> <seconds>
     --packages="$PACKAGES" \
     --flutter-assets-dir=build/flutter_assets build/flutter_assets/kernel_blob.bin
 }
-failed() { python3 -c 'import json,sys; print(json.dumps({"path": sys.argv[1], "failed": int(sys.argv[2])}))' "$1" "$2"; } # a route may hold any character
+failed() { python3 -c 'import json,sys; print(json.dumps({"schemaVersion": 1, "path": sys.argv[1], "failed": int(sys.argv[2])}))' "$1" "$2"; } # a route may hold any character
 export -f failed
 visit() { # visit <folder> <state> <route>
   local name; name=$([ "$3" = / ] && echo root || echo "${3#/}" | tr / . | sed -E 's/[^A-Za-z0-9_.-]+/_/g')
@@ -248,5 +249,4 @@ VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 # Fewer colours, same look: about a third of the size.
 command -v pngquant >/dev/null && find "$out" -name '*.png' -print0 | xargs -0 -P "$PARALLEL" -n 20 pngquant --ext .png --force --skip-if-larger --quality 75-100 2>/dev/null
-python3 "$here/score.py" "$out"
-python3 "$here/pack.py" "$out" "$PWD"
+python3 "$here/pack.py" "$out" "$PWD" "$started"

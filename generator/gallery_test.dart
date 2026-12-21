@@ -151,7 +151,7 @@ void main() {
     }
 
     try {
-      await tester.runAsync(app.main);
+      await tester.runAsync(() async => app.main());
       await settle(10);
       if (mode != Mode.signedOut) {
         await signIn(jsonEncode(net.world.session));
@@ -222,6 +222,7 @@ void main() {
       // A page that was left half tapped: keep what it has and go on from there.
       final before = File('${out.path}/$name.json');
       final Map<String, Object?> result = before.existsSync() ? jsonDecode(before.readAsStringSync()) as Map<String, Object?> : {
+        'schemaVersion': 1,
         'path': only,
         'landed': at.contains(path) ? path : at.lastOrNull,
         'target': path,
