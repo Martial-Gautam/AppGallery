@@ -1,9 +1,9 @@
-name: Jetnews capture
+name: Android navigation
 
 on:
   workflow_dispatch:
   push:
-    paths: ["generator/android/**", "test/jetnews_test.dart", ".github/workflows/jetnews.yml"]
+    paths: ["generator/android/**", "generator/pack.py", "action.yml", "test/jetnews_test.dart", ".github/workflows/jetnews.yml"]
 
 permissions:
   contents: read
@@ -13,7 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  jetnews:
+  capture:
+    name: ${{ matrix.sample }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sample: JetNews, source: JetNews }
+          - { sample: Jetsnack, source: Jetsnack }
+          - { sample: Reply, source: Reply }
+          - { sample: RouteChecks, source: Jetsnack }
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -24,7 +33,7 @@ jobs:
           repository: android/compose-samples
           ref: 924e1b5587f54f1a8b48c39aee0f30c2f503f97d
           path: samples
-          sparse-checkout: JetNews
+          sparse-checkout: ${{ matrix.source }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -32,17 +41,23 @@ jobs:
           java-version: '21'
       - name: Install the sample's Android SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.1.0"'
+      - name: Prepare the Hilt and bottom sheet fixture
+        if: matrix.sample == 'RouteChecks'
+        run: bash appgallery/generator/android/prepare_fixture.sh samples/Jetsnack samples/RouteChecks
       - id: gallery
         uses: ./appgallery
-        with: { app-dir: samples/JetNews, publish: "false" }
+        with:
+          app-dir: samples/${{ matrix.sample }}
+          publish: "false"
       - name: Verify the sample's tracked files are unchanged
-        run: git -C samples diff --exit-code HEAD -- JetNews
+        run: git -C samples diff --exit-code HEAD
       - name: Open the generated gallery in Flutter
         working-directory: appgallery
         env:
-          JETNEWS_GALLERY: ${{ steps.gallery.outputs.gallery }}
+          ANDROID_SAMPLE: ${{ matrix.sample }}
+          ANDROID_GALLERY: ${{ steps.gallery.outputs.gallery }}
         run: |
-          test -s "$JETNEWS_GALLERY"
+          test -s "$ANDROID_GALLERY"
           git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
           flutter pub get --enforce-lockfile
@@ -50,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: jetnews
+          name: ${{ matrix.sample }}
           path: |
             ${{ runner.temp }}/appgallery/gallery.zip
             ${{ runner.temp }}/appgallery/report.json

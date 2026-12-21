@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -7,19 +8,84 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final path = Platform.environment['JETNEWS_GALLERY'];
+  final path =
+      Platform.environment['ANDROID_GALLERY'] ??
+      Platform.environment['JETNEWS_GALLERY'];
+  final sample = Platform.environment['ANDROID_SAMPLE'] ?? 'JetNews';
   testWidgets(
-    'Jetnews opens in the viewer with article dialogs and home variants',
+    '$sample opens in the viewer with the expected destinations and variants',
     (tester) async {
       final gallery = Gallery.open(File(path!).readAsBytesSync());
-      expect(gallery.name.toLowerCase(), 'jetnews');
+      expect(gallery.name.toLowerCase(), sample.toLowerCase());
       expect(gallery.version, startsWith('1.0'));
       final routes = gallery.screens
           .where((s) => s.group == 'Screens')
           .map((s) => s.route);
-      expect(routes, containsAll(['/', '/interests', '/post']));
-      final dialog = gallery.screens.firstWhere((s) => s.group == 'Popups');
-      expect(gallery.openedFrom(dialog)?.route, startsWith('/post'));
+      final report = File(path).parent.uri.resolve('report.json');
+      final metrics =
+          jsonDecode(File.fromUri(report).readAsStringSync()) as Map;
+      final nav = metrics['navigation'] as Map;
+      expect(nav['adapter'], sample == 'JetNews' ? 'navigation3' : 'compose');
+      expect(nav['unresolved'], gallery.needsHelp.length);
+      if (sample != 'RouteChecks') expect(gallery.needsHelp, isEmpty);
+      switch (sample) {
+        case 'JetNews':
+          expect(
+            routes,
+            unorderedEquals([
+              '/',
+              '/interests',
+              '/post',
+              '/post-2',
+              '/post-3',
+              '/post-4',
+              '/post-5',
+            ]),
+          );
+          expect(nav['detailReplayed'], true);
+          expect(nav['dialogReplayed'], true);
+          expect(metrics['pictures'], 13);
+          final dialog = gallery.screens.singleWhere(
+            (s) => s.group == 'Popups',
+          );
+          expect(gallery.openedFrom(dialog)?.route, startsWith('/post'));
+        case 'Jetsnack':
+          expect(nav['controllers'], greaterThanOrEqualTo(2));
+          expect(nav['detailReplayed'], true);
+          expect(
+            routes,
+            containsAll([
+              '/',
+              '/snack',
+              '/home-search',
+              '/home-cart',
+              '/home-profile',
+            ]),
+          );
+        case 'Reply':
+          expect(
+            routes,
+            unorderedEquals(['/', '/direct-messages', '/articles', '/groups']),
+          );
+        case 'RouteChecks':
+          expect(routes, unorderedEquals(['/', '/item', '/book']));
+          expect(nav['detailReplayed'], true);
+          expect(nav['fixtures'], 1);
+          expect(
+            {for (final issue in gallery.needsHelp) issue.screen: issue.reason},
+            {
+              '/private': 'Redirected',
+              '/absent': 'Missing data',
+              '/unknown': 'Missing data',
+            },
+          );
+          final sheet = gallery.screens.singleWhere(
+            (s) => s.title == 'Bottom sheet',
+          );
+          expect(gallery.openedFrom(sheet)?.route, '/');
+        default:
+          fail('Unexpected navigation sample');
+      }
       final home = gallery.screens.firstWhere((s) => s.route == '/');
       expect(
         home.shots.map((s) => s.look.theme),
@@ -34,7 +100,7 @@ void main() {
           final image = (await codec.getNextFrame()).image;
           expect(image.width, shot.look.width * 2);
           expect(image.height, shot.look.height * 2);
-          if (shot == small) {
+          if (sample == 'JetNews' && shot == small) {
             // The pinned fixture's story artwork has a broad palette. A toolbar
             // with a spinner decoded correctly but had only 11 sampled colors.
             final pixels = (await image.toByteData())!;

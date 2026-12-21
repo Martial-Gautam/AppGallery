@@ -33,7 +33,7 @@ app plain app
 rm "$work/plain/gradle/libs.versions.toml"
 run plain "uses neither yet"
 echo 'navigation-compose = "2.9"' >"$work/plain/gradle/libs.versions.toml"
-run plain "Navigation Compose discovery is pending"
+run plain "app: :app, navigation: Navigation Compose"
 SIZES=412x915x0 run one "Invalid Android size"
 mkdir "$work/bin"
 printf '#!/bin/sh\nexit 1\n' >"$work/bin/unshare"

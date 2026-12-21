@@ -158,6 +158,10 @@ def main(out, app, started=None, *, android=False):
         if not isinstance(info, dict) or not all(isinstance(info.get(k), str) for k in ('name', 'version')):
             raise ValueError('Invalid Android app metadata')
         metadata = dict(name=info['name'], version=info['version'])
+        if 'navigation' in info:
+            report['navigation'] = info['navigation']
+            report['navigation']['unresolved'] = len(info.get('missed', []))
+            help_.extend(info.get('missed', []))
     else:
         spec = (app / 'pubspec.yaml').read_text()
         field = lambda k: (re.search(rf'^{k}: *["\']?([^\s"\'#]+)', spec, re.M) or ['', ''])[1]

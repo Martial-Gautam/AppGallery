@@ -1,6 +1,6 @@
 #!/bin/bash
 # android/make.sh <app dir> <out dir> — the Android twin of make.sh, for apps
-# in Jetpack Compose with Navigation 3. Run on a copy of a trusted project.
+# in Jetpack Compose with Navigation 3 or Navigation Compose. Run on a copy.
 #
 # Settings, all optional: MODULE, the Gradle path of the app module (:app), and
 # DEFINES, one NAME=value a line, passed to Gradle as -P properties.
@@ -45,7 +45,6 @@ sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$(sed -n 's/^sdk\.dir=//p' local.propert
 [ -d "$sdk" ] || stop "Building Android apps needs the Android SDK. Set ANDROID_HOME to where it is."
 
 echo "app: $MODULE, navigation: $nav, Java $java, SDK $sdk"
-[ "$nav" = "Navigation 3" ] || stop "Android capture currently supports Navigation 3. Navigation Compose discovery is pending."
 export ANDROID_HOME="$sdk"
 read -ra sizes <<<"${SIZES:-412x915x1 800x1280x1 412x915x2}"
 for size in "${sizes[@]}"; do
@@ -67,6 +66,9 @@ fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/sdk" "$work/home" || exit 1
+if [ -f screenwalk-arguments.json ]; then
+  cp screenwalk-arguments.json "$work/arguments.json" || stop "Could not read the sample navigation arguments."
+fi
 
 # The build needs the network, so it runs here, outside the isolation the
 # pictures will use, like flutter pub get in make.sh.

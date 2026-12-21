@@ -8,6 +8,7 @@ import androidx.compose.runtime.tooling.CompositionData
 import androidx.compose.runtime.tooling.CompositionGroup
 import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -43,7 +44,13 @@ class Gallery {
     private val sizes = requireNotNull(System.getenv("SIZES")).split(" ")
     private val born = ManagementFactory.getRuntimeMXBean().startTime
     private lateinit var scenario: ActivityScenario<Activity>
-    private val seen = mutableSetOf<List<String>>()
+    private data class Visit(val key: Any, val content: List<String>)
+    private val seen = mutableSetOf<Visit>()
+    private val navigation = JSONObject()
+    private val missed = JSONArray()
+    private lateinit var intent: android.content.Intent
+    private data class Replay(val taps: List<Int>, val detail: Visit, val dialog: Boolean)
+    private var example: Replay? = null
 
     private fun log(s: String) = println("[${System.currentTimeMillis() - born} ms] $s")
 
@@ -137,9 +144,10 @@ class Gallery {
             @Suppress("UNCHECKED_CAST")
             tables = views(a.window.decorView).firstNotNullOfOrNull { it.getTag(id) as? Set<CompositionData> }
         }
+        val identities = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>())
         val found = mutableListOf<Any>()
         fun walk(g: CompositionGroup) {
-            g.data.forEach { d -> if (d != null && found.none { it === d }) found += d }
+            g.data.forEach { d -> if (d != null && identities.add(d)) found += d }
             g.compositionGroups.forEach(::walk)
         }
         tables.orEmpty().forEach { t -> t.compositionGroups.forEach(::walk) }
@@ -169,40 +177,60 @@ class Gallery {
 
     private fun back() = scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
 
+    private fun overlay(): String? {
+        val dismiss = SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)
+        val pane = SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)
+        fun has(matcher: SemanticsMatcher) = compose.onAllNodes(matcher, useUnmergedTree = true)
+            .fetchSemanticsNodes().isNotEmpty()
+        return when {
+            has(isDialog()) && has(dismiss) && has(pane) -> "BottomSheet"
+            has(isDialog()) -> "Dialog"
+            else -> null
+        }
+    }
+
+    private fun popup(name: String, index: Int, kind: String) {
+        val image = shot()
+        pages.getValue(name).getJSONArray("popups").put(JSONObject()
+            .put("id", "dialog$index").put("name", kind).put("page", false)
+            .put("places", JSONArray()).put("texts", JSONArray(texts()))
+            .put("shots", JSONArray().put(image)))
+        savePage(name)
+    }
+
     /** Parameterized destinations are reached with arguments from actual taps. */
-    private fun explore(name: String, depth: Int) {
+    private fun explore(name: String, taps: List<Int>, parent: Visit? = null) {
         val n = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
         log("$name: $n controls")
         val stacks = backStacks()
         fun restore(before: List<List<Any>>) = stacks.forEachIndexed { s, st -> if (st.toList() != before[s]) { st.clear(); st.addAll(before[s]) } }
         for (i in 0 until minOf(n, 30)) {
             val before = stacks.map { it.toList() }
-            val nodes = compose.onAllNodes(hasClickAction())
-            if (i >= nodes.fetchSemanticsNodes().size) break
-            if (runCatching { nodes[i].performClick() }.isFailure) continue
-            compose.waitForIdle()
-            val dialog = compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+            if (!tap(i)) continue
+            val dialog = overlay()
             val moved = stacks.map { it.toList() } != before
             when {
-                dialog -> {
-                    val dialogShot = shot()
-                    pages.getValue(name).getJSONArray("popups").put(JSONObject()
-                        .put("id", "dialog$i").put("name", "Dialog").put("page", false)
-                        .put("places", JSONArray()).put("texts", JSONArray(texts()))
-                        .put("shots", JSONArray().put(dialogShot)))
-                    savePage(name)
+                dialog != null -> {
+                    if (parent != null && example?.dialog != true) example = Replay(taps + i, parent, true)
+                    popup(name, i, dialog)
                     back()
                     restore(before)
                     compose.waitForIdle()
                     // Do not keep tapping underneath a modal that refused Back.
-                    if (compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()) break
+                    if (overlay() != null) break
                 }
                 moved -> {
-                    val key = stacks.withIndex().first { (s, st) -> st.toList() != before[s] }.value.lastOrNull()
                     settle()
-                    if (key != null && seen.add(texts().take(10))) {
+                    val key = stacks.withIndex().firstOrNull { (s, st) ->
+                        st.size > before[s].size || (st.size == before[s].size && st.toList() != before[s])
+                    }?.value?.lastOrNull()
+                    val visit = key?.let { Visit(it, texts()) }
+                    if (key != null && visit != null && !missingContent() &&
+                        seen.none { it.key.javaClass == key.javaClass && it.content == visit.content } &&
+                        seen.add(visit)) {
                         val where = page(route(key.javaClass))
-                        if (depth < 1) explore(where, depth + 1)
+                        if (example == null) example = Replay(taps + i, visit, false)
+                        if (taps.isEmpty()) explore(where, taps + i, visit)
                     }
                     restore(before); settle()
                 }
@@ -211,38 +239,153 @@ class Gallery {
         }
     }
 
+    private fun restart() {
+        scenario.close()
+        scenario = ActivityScenario.launch(intent)
+        setView(sizes.first(), false)
+        settle()
+    }
+
+    private fun tap(index: Int): Boolean {
+        val nodes = compose.onAllNodes(hasClickAction())
+        if (index >= nodes.fetchSemanticsNodes().size) return false
+        if (runCatching { nodes[index].performClick() }.isFailure) return false
+        compose.waitForIdle()
+        return true
+    }
+
+    private fun miss(path: String, reason: String) {
+        missed.put(JSONObject().put("screen", path).put("reason", reason))
+    }
+
+    private fun missingContent() = texts().any {
+        it.trim().matches(Regex("(?i)(?:[\\w -]+ )?not found[.!]?|404"))
+    }
+
+    private fun navigation3(stacks: List<MutableList<Any>>) {
+        val keys = navKeys()
+        navigation.put("adapter", "navigation3").put("destinations", keys.size)
+        log("${keys.size} keys, ${stacks.size} back stacks")
+        val initial = texts()
+        stacks.mapNotNull { it.lastOrNull() }.forEach { seen.add(Visit(it, initial)) }
+        for (k in keys) {
+            val key = runCatching { k.getField("INSTANCE").get(null) }.getOrNull() ?: continue
+            val home = texts()
+            val stack = stacks.firstOrNull { st ->
+                st.add(key)
+                compose.waitForIdle()
+                (texts() != home).also { if (!it) st.removeAt(st.lastIndex) }
+            } ?: continue
+            try {
+                settle()
+                if (texts() != home && seen.add(Visit(key, texts()))) page(route(k))
+            } finally {
+                stack.removeAt(stack.lastIndex)
+                settle()
+            }
+        }
+        explore("/", emptyList())
+        val replay = example ?: return
+        restart()
+        val detail = if (replay.dialog) replay.taps.dropLast(1) else replay.taps
+        val matched = detail.all { tap(it).also { settle() } } &&
+            backStacks().any { it.lastOrNull() == replay.detail.key } &&
+            texts() == replay.detail.content && !missingContent()
+        navigation.put("detailReplayed", matched)
+        if (replay.dialog) {
+            val opened = matched && tap(replay.taps.last()) &&
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+            navigation.put("dialogReplayed", opened)
+        }
+    }
+
+    private fun graphs() = ComposeGraph.find(remembered())
+
+    private fun open(destination: ComposeGraph.Destination, args: android.os.Bundle?, sample: String? = null): String? {
+        val graph = graphs().firstOrNull { g -> g.destinations().any { it.id == destination.id } }
+            ?: return "Graph unavailable after restart"
+        var accepted = false
+        scenario.onActivity { accepted = runCatching { graph.open(destination.id, args, sample) }.isSuccess }
+        if (!accepted) return "Navigation rejected"
+        settle()
+        return when {
+            graph.current != destination.id -> "Redirected"
+            missingContent() -> "Missing data"
+            compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() -> "Still loading"
+            else -> null
+        }
+    }
+
+    private fun composeRoutes() {
+        val controllers = graphs()
+        check(controllers.isNotEmpty()) { "No active Navigation 3 stack or Navigation Compose controller" }
+        val start = controllers.mapNotNull { it.current }.toSet()
+        val destinations = controllers.flatMap { it.destinations() }.distinctBy { it.id }
+        navigation.put("adapter", "compose").put("destinations", destinations.size)
+            .put("controllers", controllers.size)
+        log("${controllers.size} controllers, ${destinations.size} destinations")
+
+        // The app knows valid identifiers. Observe a successful tap, then verify
+        // its arguments can reopen the same screen from a fresh launcher.
+        val pending = destinations.filter { it.id !in start && it.required }.associateBy { it.id }.toMutableMap()
+        val count = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
+        for (i in 0 until minOf(24, count)) {
+            if (pending.isEmpty() && i >= 3) break
+            val before = graphs()
+            if (!tap(i)) continue
+            settle()
+            overlay()?.let { popup("/", i, it) }
+            val changed = before.firstOrNull { it.current in pending }
+            val target = pending[changed?.current]
+            if (changed != null && target != null && !missingContent()) {
+                val args = changed.arguments()
+                val content = texts()
+                restart()
+                val failure = open(target, args)
+                if (failure == null && content == texts()) {
+                    page(target.path)
+                    navigation.put("detailReplayed", true)
+                    pending.remove(target.id)
+                }
+            }
+            restart()
+        }
+        val file = File(out, "arguments.json")
+        val fixtures = if (file.isFile) JSONObject(file.readText()) else JSONObject()
+        for (dest in pending.values) {
+            val values = fixtures.optJSONObject(dest.route)
+            val sample = dest.sample(values)
+            restart()
+            val failure = if (sample == null) "No verified arguments" else open(dest, null, sample)
+            if (failure != null) miss(dest.path, failure)
+            else {
+                page(dest.path)
+                val source = if (values == null) "synthetic" else "fixtures"
+                navigation.put(source, navigation.optInt(source) + 1)
+            }
+        }
+        for (dest in destinations.filter { !it.required && it.id !in start }) {
+            restart()
+            val failure = open(dest, null)
+            if (failure != null) miss(dest.path, failure) else page(dest.path)
+        }
+    }
+
     @Test fun gallery() {
         log("test started")
         isDebugInspectorInfoEnabled = true
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+        intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
         scenario = ActivityScenario.launch(intent)
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        File(out, "android.json").save(JSONObject()
+        val metadata = JSONObject()
             .put("name", context.applicationInfo.loadLabel(context.packageManager).toString())
-            .put("version", info.versionName.orEmpty()).toString())
+            .put("version", info.versionName.orEmpty())
         setView(sizes.first(), false)
         page("/")
-        seen += texts().take(10)
-
-        val keys = navKeys()
         val stacks = backStacks()
-        check(stacks.isNotEmpty()) { "No active Navigation 3 back stack found" }
-        log("${keys.size} keys, ${stacks.size} back stacks")
-
-        // Open each key straight away: push it on the stack that is on screen.
-        for (k in keys) {
-            val key = runCatching { k.getField("INSTANCE").get(null) }.getOrNull() ?: continue
-            val home = texts()
-            val stack = stacks.firstOrNull { st -> st.add(key); compose.waitForIdle(); (texts() != home).also { if (!it) st.removeAt(st.lastIndex) } }
-            if (stack == null) continue
-            settle()
-            if (seen.add(texts().take(10))) page(route(k))
-            stack.removeAt(stack.lastIndex)
-            settle()
-        }
-
-        explore("/", 0)
+        if (stacks.isNotEmpty()) navigation3(stacks) else composeRoutes()
+        File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
         scenario.close()
         scenario = ActivityScenario.launch(intent)
         val home = pages.getValue("/").getJSONArray("shots")
