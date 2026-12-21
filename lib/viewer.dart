@@ -305,8 +305,8 @@ class Filters extends StatelessWidget {
       for (final part in Part.values)
         if ({for (final l in looks) part.of(l)} case final values
             when values.length > 1)
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Padding(
                 padding: const EdgeInsets.only(right: 4),

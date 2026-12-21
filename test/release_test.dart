@@ -30,6 +30,41 @@ void main() {
     expect(() => open(412.5), throwsA(isA<GalleryError>()));
   });
 
+  testWidgets('all six state filters fit a tablet and remain selectable', (
+    tester,
+  ) async {
+    final looks = [
+      for (final state in [
+        'Full',
+        'Empty',
+        'Loading',
+        'Error',
+        'Offline',
+        'Signed out',
+      ])
+        (state: state, width: 412, height: 915, theme: 'Light', text: 1.0),
+    ];
+    Look? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTable,
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Filters(
+              looks: looks,
+              look: looks.first,
+              onChanged: (value) => selected = value,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Signed out'));
+    expect(selected, looks.last);
+  });
+
   final path = Platform.environment['RELEASE_GALLERY'];
   testWidgets('release ZIP decodes and opens from a repo link', (tester) async {
     final bytes = File(path!).readAsBytesSync();
@@ -48,7 +83,7 @@ void main() {
       }
     });
     expect(tester.takeException(), isNull);
-    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.physicalSize = const Size(800, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final repo = Platform.environment['RELEASE_REPO'] ?? 'example/reference';
