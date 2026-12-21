@@ -1,0 +1,28 @@
+// Adds the Screenwalk harness to an Android app's unit tests without touching
+// its build files: gradle --init-script screenwalk.init.gradle <tasks>
+def src = System.getenv('SCREENWALK_SRC')
+allprojects {
+  pluginManager.withPlugin('com.android.application') {
+    android {
+      testOptions.unitTests.includeAndroidResources = true
+      sourceSets.test.java.srcDir(src)
+      sourceSets.test.kotlin.srcDir(src) // AGP 9's built-in Kotlin reads only this one
+    }
+    dependencies {
+      testImplementation 'junit:junit:4.13.2'
+      testImplementation 'org.robolectric:robolectric:4.18.1'
+      testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.81.0'
+      testImplementation 'androidx.test:core:1.7.0'
+      testImplementation 'androidx.compose.ui:ui-test-junit4'
+      testImplementation 'androidx.compose.ui:ui-test-manifest'
+    }
+    tasks.register('writeScreenwalkClasspath') {
+      def test = tasks.named('testDebugUnitTest')
+      dependsOn { test.get().classpath } // what builds the classpath, not the test run itself
+      dependsOn 'compileDebugUnitTestKotlin'
+      doLast {
+        file("$buildDir/screenwalk.classpath").text = test.get().classpath.asPath
+      }
+    }
+  }
+}

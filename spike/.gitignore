@@ -1,2 +1,4 @@
 out*/
 fixtures/
+android/compose-samples/
+android/*.log
