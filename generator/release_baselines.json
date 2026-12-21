@@ -1,0 +1,462 @@
+{
+  "JetNews": {
+    "runner": "ubuntu-24.04-x86_64",
+    "revision": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d",
+    "seconds": 143,
+    "opened": 0,
+    "total": 0,
+    "allStates": 7,
+    "ok": {
+      "full": 7
+    },
+    "misses": [],
+    "layouts": [
+      [
+        "Full/Dark/412x915x1/en",
+        "Full/Light/360x640x1/en",
+        "Full/Light/412x915x1/en",
+        "Full/Light/412x915x2/en",
+        "Full/Light/800x1280x1/en",
+        "Full/Light/915x412x1/en"
+      ],
+      [
+        "Full/Light/412x915x1/en"
+      ]
+    ],
+    "entries": {
+      "root": [
+        "/",
+        "Screens",
+        0
+      ],
+      "interests": [
+        "/interests",
+        "Screens",
+        1
+      ],
+      "post": [
+        "/post",
+        "Screens",
+        1
+      ],
+      "post-2": [
+        "/post-2",
+        "Screens",
+        1
+      ],
+      "post-3": [
+        "/post-3",
+        "Screens",
+        1
+      ],
+      "post-4": [
+        "/post-4",
+        "Screens",
+        1
+      ],
+      "post-5": [
+        "/post-5",
+        "Screens",
+        1
+      ],
+      "post__dialog1": [
+        "/post",
+        "Popups",
+        1
+      ]
+    }
+  },
+  "Jetsnack": {
+    "runner": "ubuntu-24.04-x86_64",
+    "revision": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d",
+    "seconds": 171,
+    "opened": 0,
+    "total": 0,
+    "allStates": 5,
+    "ok": {
+      "full": 5
+    },
+    "misses": [],
+    "layouts": [
+      [
+        "Full/Dark/412x915x1/en",
+        "Full/Light/360x640x1/en",
+        "Full/Light/412x915x1/en",
+        "Full/Light/412x915x2/en",
+        "Full/Light/800x1280x1/en",
+        "Full/Light/915x412x1/en"
+      ],
+      [
+        "Full/Light/412x915x1/en"
+      ]
+    ],
+    "entries": {
+      "root": [
+        "/",
+        "Screens",
+        0
+      ],
+      "snack": [
+        "/snack",
+        "Screens",
+        1
+      ],
+      "home-cart": [
+        "/home-cart",
+        "Screens",
+        1
+      ],
+      "home-profile": [
+        "/home-profile",
+        "Screens",
+        1
+      ],
+      "home-search": [
+        "/home-search",
+        "Screens",
+        1
+      ]
+    }
+  },
+  "Reply": {
+    "runner": "ubuntu-24.04-x86_64",
+    "revision": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d",
+    "seconds": 164,
+    "opened": 0,
+    "total": 0,
+    "allStates": 4,
+    "ok": {
+      "full": 4
+    },
+    "misses": [],
+    "layouts": [
+      [
+        "Full/Dark/412x915x1/en",
+        "Full/Light/360x640x1/en",
+        "Full/Light/412x915x1/en",
+        "Full/Light/412x915x2/en",
+        "Full/Light/800x1280x1/en",
+        "Full/Light/915x412x1/en"
+      ],
+      [
+        "Full/Light/412x915x1/en"
+      ]
+    ],
+    "entries": {
+      "root": [
+        "/",
+        "Screens",
+        0
+      ],
+      "groups": [
+        "/groups",
+        "Screens",
+        1
+      ],
+      "direct-messages": [
+        "/direct-messages",
+        "Screens",
+        1
+      ],
+      "articles": [
+        "/articles",
+        "Screens",
+        1
+      ]
+    }
+  },
+  "RouteChecks": {
+    "runner": "ubuntu-24.04-x86_64",
+    "revision": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d+68d14385a9c5727e37e8ff2c459244325fcaeff6",
+    "seconds": 179,
+    "opened": 0,
+    "total": 0,
+    "allStates": 4,
+    "ok": {
+      "full": 4,
+      "empty": 4
+    },
+    "misses": [
+      "/absent | Missing data",
+      "/private | Redirected",
+      "/unknown | Missing data"
+    ],
+    "layouts": [
+      [
+        "Empty/Light/412x915x1/en",
+        "Full/Dark/412x915x1/en",
+        "Full/Light/360x640x1/en",
+        "Full/Light/412x915x1/en",
+        "Full/Light/412x915x2/en",
+        "Full/Light/800x1280x1/en",
+        "Full/Light/915x412x1/en"
+      ],
+      [
+        "Empty/Light/412x915x1/en",
+        "Full/Light/412x915x1/en"
+      ]
+    ],
+    "entries": {
+      "root": [
+        "/",
+        "Screens",
+        0
+      ],
+      "item": [
+        "/item",
+        "Screens",
+        1
+      ],
+      "book": [
+        "/book",
+        "Screens",
+        1
+      ],
+      "library": [
+        "/library",
+        "Screens",
+        1
+      ],
+      "root__dialog0": [
+        "/",
+        "Popups",
+        1
+      ]
+    },
+    "changed": 1
+  },
+  "Wardline": {
+    "runner": "ubuntu-26.04-x86_64",
+    "revision": "cb9f00c5416a2b7feb8543fe4dabed97a9ab2d01",
+    "seconds": 577,
+    "opened": 10,
+    "total": 19,
+    "allStates": 18,
+    "ok": {
+      "full": 18,
+      "empty": 18,
+      "loading": 19,
+      "error": 19,
+      "offline": 19,
+      "signedOut": 1,
+      "full_light": 18
+    },
+    "misses": [
+      "Popups in app/shell_scaffold.dart | 44",
+      "Popups in features/admin/presentation/admin_screen.dart | 308",
+      "Popups in features/scan/presentation/scan_screen.dart | 265",
+      "Popups in features/scan/presentation/scan_screen.dart | 306",
+      "Popups in features/scan/presentation/scan_screen.dart | 336",
+      "Popups in features/scan/presentation/scan_screen.dart | 381",
+      "Popups in features/status/presentation/change_status_sheet.dart | 31",
+      "Popups in features/status/presentation/change_status_sheet.dart | 40",
+      "Popups in features/transfer/presentation/choose_destination_sheet.dart | 34"
+    ],
+    "layouts": [
+      [
+        "Empty/Dark/412x915x1/en",
+        "Error/Dark/412x915x1/en",
+        "Full/Dark/360x640x1/en",
+        "Full/Dark/412x915x1/en",
+        "Full/Dark/412x915x2/en",
+        "Full/Dark/800x1280x1/en",
+        "Full/Dark/915x412x1/en",
+        "Full/Light/412x915x1/en",
+        "Loading/Dark/412x915x1/en",
+        "Offline/Dark/412x915x1/en"
+      ],
+      [
+        "Error/Dark/412x915x1/en",
+        "Loading/Dark/412x915x1/en",
+        "Offline/Dark/412x915x1/en",
+        "Signed out/Dark/412x915x1/en"
+      ],
+      [
+        "Error/Dark/412x915x1/en",
+        "Full/Dark/360x640x1/en",
+        "Full/Dark/412x915x1/en",
+        "Full/Dark/412x915x2/en",
+        "Full/Dark/800x1280x1/en",
+        "Full/Dark/915x412x1/en",
+        "Full/Light/412x915x1/en",
+        "Loading/Dark/412x915x1/en",
+        "Offline/Dark/412x915x1/en"
+      ],
+      [
+        "Error/Dark/412x915x1/en",
+        "Full/Dark/360x640x1/en",
+        "Full/Dark/412x915x1/en",
+        "Full/Dark/412x915x2/en",
+        "Full/Dark/800x1280x1/en",
+        "Full/Dark/915x412x1/en",
+        "Full/Light/412x915x1/en"
+      ],
+      [
+        "Full/Dark/360x640x1/en",
+        "Full/Dark/412x915x1/en",
+        "Full/Dark/412x915x2/en",
+        "Full/Dark/800x1280x1/en",
+        "Full/Dark/915x412x1/en",
+        "Full/Light/412x915x1/en"
+      ]
+    ],
+    "entries": {
+      "dashboard": [
+        "/dashboard",
+        "Screens",
+        0
+      ],
+      "login": [
+        "/login",
+        "Screens",
+        1
+      ],
+      "patients": [
+        "/patients",
+        "Screens",
+        0
+      ],
+      "patients.new": [
+        "/patients/new",
+        "Screens",
+        0
+      ],
+      "history": [
+        "/history",
+        "Screens",
+        0
+      ],
+      "history.timeline": [
+        "/history/timeline",
+        "Screens",
+        0
+      ],
+      "profile": [
+        "/profile",
+        "Screens",
+        0
+      ],
+      "scan": [
+        "/scan",
+        "Screens",
+        0
+      ],
+      "notifications": [
+        "/notifications",
+        "Screens",
+        0
+      ],
+      "map": [
+        "/map",
+        "Screens",
+        0
+      ],
+      "admin": [
+        "/admin",
+        "Screens",
+        0
+      ],
+      "admin.demo": [
+        "/admin/demo",
+        "Screens",
+        0
+      ],
+      "analytics": [
+        "/analytics",
+        "Screens",
+        0
+      ],
+      "patients._id": [
+        "/patients/:id",
+        "Screens",
+        0
+      ],
+      "patients._id.transfer": [
+        "/patients/:id/transfer",
+        "Screens",
+        0
+      ],
+      "history.dept._code": [
+        "/history/dept/:code",
+        "Screens",
+        0
+      ],
+      "record._id": [
+        "/record/:id",
+        "Screens",
+        0
+      ],
+      "tag._id": [
+        "/tag/:id",
+        "Screens",
+        0
+      ],
+      "monitor._code": [
+        "/monitor/:code",
+        "Screens",
+        0
+      ],
+      "patients__f6018553": [
+        "/patients",
+        "Popups",
+        2
+      ],
+      "patients.new__72359f61": [
+        "/patients/new",
+        "Popups",
+        0
+      ],
+      "patients._id__8b355ba1": [
+        "/patients/:id",
+        "Popups",
+        2
+      ],
+      "history__dd99850a": [
+        "/history",
+        "Popups",
+        0
+      ],
+      "history__3e8e407f": [
+        "/history",
+        "Popups",
+        0
+      ],
+      "map__4aa4b50b": [
+        "/map",
+        "Popups",
+        0
+      ],
+      "admin__33d7b181": [
+        "/admin",
+        "Popups",
+        2
+      ],
+      "admin__n1f23a49e": [
+        "/admin",
+        "Notifications",
+        3
+      ],
+      "admin__5098c65b": [
+        "/admin",
+        "Pages without a route",
+        0
+      ],
+      "admin__b4b14022": [
+        "/admin",
+        "Pages without a route",
+        0
+      ],
+      "admin__n3350a4e2": [
+        "/admin",
+        "Notifications",
+        2
+      ],
+      "2.ScanSummarySheet.ScanSummarySheet__direct": [
+        "ScanSummarySheet.ScanSummarySheet",
+        "Popups",
+        4
+      ]
+    },
+    "changed": 12
+  }
+}

@@ -3,7 +3,7 @@ name: Android navigation
 on:
   workflow_dispatch:
   push:
-    paths: ["generator/android/**", "generator/pack.py", "action.yml", "test/jetnews_test.dart", ".github/workflows/jetnews.yml"]
+    paths: ["generator/**", "action.yml", "lib/**", "test/jetnews_test.dart", ".github/workflows/jetnews.yml"]
 
 permissions:
   contents: read
@@ -28,6 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { path: appgallery, persist-credentials: false }
+      - name: Verify capture isolation
+        run: bash appgallery/generator/check_isolation.sh --live
       - uses: actions/checkout@v7
         with:
           repository: android/compose-samples
@@ -52,6 +54,10 @@ jobs:
           publish: "false"
       - name: Verify the sample's tracked files are unchanged
         run: git -C samples diff --exit-code HEAD
+      - name: Check Android coverage, ZIP and generator time
+        run: |
+          python3 appgallery/generator/release_gate.py "${{ matrix.sample }}" samples "$RUNNER_TEMP/appgallery" \
+            --attempt "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: Open the generated gallery in Flutter
         working-directory: appgallery
         env:
@@ -70,5 +76,6 @@ jobs:
           path: |
             ${{ runner.temp }}/appgallery/gallery.zip
             ${{ runner.temp }}/appgallery/report.json
+            ${{ runner.temp }}/appgallery/measurement.json
             ${{ runner.temp }}/appgallery/*.log
           retention-days: 7

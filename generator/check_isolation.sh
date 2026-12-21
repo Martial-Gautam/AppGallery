@@ -1,7 +1,27 @@
 #!/bin/bash
-# Check generator startup without compiling an app or requiring Linux namespaces.
+# Exercise the real runner boundary on request, then test the startup fallbacks.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+if [ "${1:-}" = --live ]; then
+  ns=(--net --pid --fork --mount-proc --kill-child)
+  alone=(unshare -r "${ns[@]}")
+  if ! "${alone[@]}" true 2>/dev/null; then
+    [ -n "${GITHUB_ACTIONS:-}" ] || exit 1
+    alone=(sudo -n unshare "${ns[@]}" setpriv --no-new-privs --reuid="$(id -u)" --regid="$(id -g)" --clear-groups)
+  fi
+  SCREENWALK_TEST_MARKER=present "${alone[@]}" env -i PATH=/usr/bin:/bin python3 - <<'PY'
+import os, socket
+assert os.getpid() == 1 and 'SCREENWALK_TEST_MARKER' not in os.environ
+assert [name for _, name in socket.if_nameindex()] == ['lo']
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    try:
+        sock.connect(('192.0.2.1', 9))  # route lookup only, no datagram sent
+    except OSError:
+        pass
+    else:
+        raise RuntimeError('Capture namespace has an external route')
+PY
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/app/lib"

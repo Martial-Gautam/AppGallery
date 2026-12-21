@@ -5,7 +5,7 @@ name: Try on another app
 on:
   workflow_dispatch:
   push:
-    paths: [action.yml, "generator/**", .github/workflows/try.yml]
+    paths: [action.yml, "generator/**", "lib/**", "test/release_test.dart", .github/workflows/try.yml]
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   wardline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -24,11 +24,11 @@ jobs:
       - name: Self-checks
         working-directory: appgallery/generator
         run: |
-          bash check_isolation.sh
+          bash check_isolation.sh --live
           bash android/check_detect.sh
           python3 make_fixtures.py
           python3 pack.py
-          python3 -m unittest test_capture
+          python3 -m unittest test_capture test_release_gate
           python3 sections.py
           python3 openers.py
       - uses: actions/checkout@v7
@@ -42,6 +42,18 @@ jobs:
         with: { app-dir: app/app, publish: "false" }
       - name: Check Flutter capture and archive compatibility
         run: bash appgallery/generator/check_flutter.sh
+      - name: Check Wardline coverage, ZIP and generator time
+        run: |
+          python3 appgallery/generator/release_gate.py Wardline app "$RUNNER_TEMP/appgallery" \
+            --attempt "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Verify ZIP import, repository links and pinned setup
+        working-directory: appgallery
+        env:
+          RELEASE_GALLERY: ${{ steps.gallery.outputs.gallery }}
+        run: |
+          test -s "$RELEASE_GALLERY"
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub test/release_test.dart test/connect_test.dart test/github_test.dart
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -49,6 +61,7 @@ jobs:
           path: |
             ${{ runner.temp }}/appgallery/gallery.zip
             ${{ runner.temp }}/appgallery/report.json
+            ${{ runner.temp }}/appgallery/measurement.json
             ${{ runner.temp }}/appgallery/*.log
             ${{ runner.temp }}/appgallery/*/*.log
             ${{ runner.temp }}/appgallery/*/*.json

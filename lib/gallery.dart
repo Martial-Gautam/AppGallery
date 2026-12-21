@@ -98,6 +98,13 @@ class Gallery {
 
   static const _largest = 20 * 1024 * 1024;
 
+  // Older Flutter archives use 412.0 where Android writes 412.
+  static int _dimension(num value) {
+    final whole = value.toInt();
+    if (whole != value || whole <= 0) throw const FormatException();
+    return whole;
+  }
+
   factory Gallery.open(Uint8List bytes) {
     final Map<String, ArchiveFile> files;
     try {
@@ -119,15 +126,15 @@ class Gallery {
               if (files.containsKey(p['file']))
                 Shot((
                   state: p['state'] as String,
-                  width: p['width'] as int,
-                  height: p['height'] as int,
+                  width: _dimension(p['width'] as num),
+                  height: _dimension(p['height'] as num),
                   theme: p['theme'] as String,
                   text: (p['textScale'] as num).toDouble(),
                 ), p['file'] as String),
           ]),
       ].where((s) => s.shots.isNotEmpty).toList();
       for (final l in screens.expand((s) => s.shots).map((s) => s.look)) {
-        if (l.width <= 0 || l.height <= 0 || !l.text.isFinite) throw const FormatException();
+        if (!l.text.isFinite) throw const FormatException();
       }
       if (screens.isEmpty) throw const GalleryError('This gallery has no pictures in it.');
       return Gallery._(app['name'] as String, app['version'] as String? ?? '', screens, [
