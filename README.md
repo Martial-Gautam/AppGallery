@@ -78,7 +78,8 @@ Start with `publish: "false"` and inspect the ZIP before enabling publication.
   `confirm` opener. Use `show` for a dialog or sheet, or `call` to trigger a
   notice. Mark simulated events with `syntheticEvent: true`. Each opener
   must capture a popup or notice in Full. Optional `roles` selects a detected
-  account role for a route. `signedOutOnly` skips alternate role retries on
+  account role for a route and starts the simulated state after login,
+  as in an automatic role retry. `signedOutOnly` skips alternate role retries on
   public routes. Use exact discovered paths for both.
 
 Missing files, broken scenario builds and missing required captures fail the

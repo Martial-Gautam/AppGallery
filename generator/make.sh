@@ -193,14 +193,19 @@ visit() { # visit <folder> <state> <route>
     done
   }
   local late_first=
-  if [[ $FAULT_START == after-login && $2 =~ ^(error|offline|loading)$ ]] &&
+  # A selected role replaces the original LATE=1 role retry. Preserve its
+  # signed-in startup data, including the lookup lists used by Empty forms.
+  if [[ -n $hint && $hint != - ]] || {
+      [[ $FAULT_START == after-login && $2 =~ ^(error|offline|loading)$ ]] &&
       grep -q '"reached":true' "$OUT/full/$name.json" 2>/dev/null &&
-      grep -q '"reached":false' "$OUT/signedOut/$name.json" 2>/dev/null; then
+      grep -q '"reached":false' "$OUT/signedOut/$name.json" 2>/dev/null
+    }; then
     late_first=yes
     LATE=1 go "$@"
     if ! grep -q '"reached":true' "$f.json" 2>/dev/null; then
       rm -f "$f.json"
       attempt=retry-startup
+      [[ -z $hint ]] || ROLE=""
       go "$@"
     fi
   else

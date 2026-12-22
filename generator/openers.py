@@ -345,6 +345,10 @@ def drop(app, out, log):
         text = files.setdefault(f, (app / f).read_bytes().decode(errors='replace').split('\n'))
         if m := re.search(r"appGallery(?:Show|Call|Is)(\d+)|^  '\+(\d+)\.", text[int(line) - 1]): bad.add(m[1] or m[2])
     if not bad: return False
+    if os.getenv('SCREENWALK_SCENARIOS') == 'true':
+        required = scenarios.plans(out, [])
+        if any(key[1:].split('.')[0] in bad for key in required):
+            return False
     central = app / 'test/_appgallery/openers.dart'
     for f in [central, *(app / 'lib').rglob('*.dart')]:
         text = f.read_bytes()
