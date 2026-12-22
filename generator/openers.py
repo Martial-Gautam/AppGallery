@@ -236,7 +236,7 @@ def main(app, out):
         seen |= set(r.get('seen', []))
         if r.get('reached') and f.parent.name == 'full':
             for w in r.get('base', []): where.setdefault(w, r['path'])
-    plans, stubs, left = {}, {}, []
+    plans, stubs, left, deferred, roles = {}, {}, [], [], {}
 
     def plan(site, cls, m, pathfile):
         """One way in: show [cls] if there is one, then call [m] if there is one."""
@@ -248,10 +248,10 @@ def main(app, out):
             if code.classes[cls]['kind'] == 'mixin': # whoever uses it
                 cls = next((n for n, c in code.classes.items() if c['file'] == pathfile and c['kind'] == 'class' and re.search(rf'\bwith\b[^{{]*\b{cls}\b', c['head'])), cls)
             if code.classes[cls]['kind'] != 'class': raise Cannot(f'mixin {cls}')
-            if base == 'State': widget = of
+            if base in ('State', 'ConsumerState'): widget = of
             static = m and m['static']
             if static: widget = owner = None
-            elif base not in ('State', 'StatelessWidget', 'StatefulWidget'): raise Cannot(f'{cls}, which is not a widget')
+            elif base not in ('State', 'ConsumerState', 'StatelessWidget', 'StatefulWidget'): raise Cannot(f'{cls}, which is not a widget')
         if widget:
             parts['widget'] = f"'{widget}'"
             if widget in where: parts['route'] = json.dumps(where[widget])
@@ -275,6 +275,12 @@ def main(app, out):
                 parts['isIt'] = f'{maker.prefix(pathfile)}.appGalleryIs{n}'
         title = re.sub(r'^_', '', m['name']) if m else widget
         key = f'+{n}.{widget or ""}.{title}'
+        if m and not cls:
+            first = int(site.rsplit(':', 1)[1])
+            before = '\n'.join(code.src[pathfile].splitlines()[:first-1])[m['start']:]
+            guard = re.search(r'\.role\s*!=\s*\w+\.(\w+)\s*\)\s*return\s*;', before)
+            if guard:
+                roles[key] = guard[1]
         plans[key] = f"Opener('{site}', '{title}', {', '.join(f'{k}: {v}' for k, v in parts.items())})"
 
     def attempt(site, *a):
@@ -297,12 +303,21 @@ def main(app, out):
             m = next((m for m in pool if m['start'] <= at <= m['end'] + 1), None)
             if not m or (file, cls, m['name']) in tried: left.append(f'{file}:{a}: ' + ('same way in as another' if m else 'no function around it')); continue
             tried.add((file, cls, m['name']))
+            if cls and code.base(cls)[0] == 'ConsumerState':
+                # Append new callbacks after existing plans to preserve gallery IDs.
+                if m['name'] != 'build':
+                    deferred.append((f'{file}:{a}', cls, m, file))
+                continue
             attempt(f'{file}:{a}', cls, m, file) or cls and m['name'] == 'build' and attempt(f'{file}:{a}', cls, None, file)
     for cls, c in [(n, c) for n, them in code.twins.items() for c in them]: # screens nobody got to
         if c['kind'] == 'class' and cls not in seen and SCREEN.search(cls) and code.base(cls)[0] in ('StatelessWidget', 'StatefulWidget') and not c['abstract']:
             line = code.src[c['file']].count('\n', 0, c['start']) + 1
             attempt(f"{c['file']}:{line}", cls, None, c['file'])
 
+    for args in deferred:
+        attempt(*args)
+
+    (out / 'opener_roles.json').write_text(json.dumps(roles))
     for file, lines in stubs.items():
         # Only ever added at the end, so make.sh can take exactly this off again.
         # A part of a bigger file, or one without widgets, may not know Widget.

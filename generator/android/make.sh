@@ -35,6 +35,7 @@ fi
 gradle=$(find . \( -name build -o -name .gradle \) -prune -o \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' \) -print)
 uses() { xargs -r -d "\n" grep -lE "$1" <<<"$gradle" | grep -q .; }
 nav=
+uses 'activity-compose|activity\.compose' && nav="Compose tabs"
 uses 'navigation-compose|navigation\.compose' && nav="Navigation Compose"
 uses 'navigation3' && nav="Navigation 3"
 [ -n "$nav" ] || stop "Screenwalk finds an Android app's screens through Navigation Compose or Navigation 3, and $MODULE uses neither yet."
@@ -104,7 +105,7 @@ tail -1 "$out/gradle.log"
 echo "Build and SDK preparation: $SECONDS s"
 capture=$SECONDS
 (cd "$dir" && python3 "$perf" measure "$out" capture "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
-  CAPTURE_MODE="${CAPTURE_MODE:-full}" \
+  CAPTURE_MODE="${CAPTURE_MODE:-full}" NAVIGATION="$nav" \
   HOME="$work/home" TMPDIR="$work/home" OUT="$work" SIZES="${sizes[*]}" \
   "${runner[@]}" "$java_bin" -Xmx2g -Djava.awt.headless=true -Duser.home="$work/home" -Djava.io.tmpdir="$work/home" \
   -Drobolectric.dependency.dir="$work/sdk" -Droborazzi.test.record=true \

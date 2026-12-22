@@ -32,6 +32,8 @@ MODULE=core run two ":core is not an Android app module"
 app plain app
 rm "$work/plain/gradle/libs.versions.toml"
 run plain "uses neither yet"
+echo 'implementation("androidx.activity:activity-compose:1.11.0")' >>"$work/plain/app/build.gradle.kts"
+run plain "app: :app, navigation: Compose tabs"
 echo 'navigation-compose = "2.9"' >"$work/plain/gradle/libs.versions.toml"
 run plain "app: :app, navigation: Navigation Compose"
 SIZES=412x915x0 run one "Invalid Android size"

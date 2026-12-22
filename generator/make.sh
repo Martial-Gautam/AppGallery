@@ -60,7 +60,7 @@ up() { local d=$PWD; until [ -e "$d/$1" ] || [ "$d" = / ]; do d=$(dirname "$d");
 export PACKAGES; PACKAGES=$(up .dart_tool/package_config.json); lock=$(up pubspec.lock)
 
 t=test/_appgallery; rm -rf "$t"; mkdir -p "$t"; trap 'clean; rm -rf "$t"' EXIT
-cp "$here"/{harness,world,schema,sample}.dart "$here/sample.png" "$t/"
+cp "$here"/{harness,world,schema,sample,interactions}.dart "$here/sample.png" "$t/"
 # The lines openers.py adds to this copy of the app go again at the end.
 clean() {
   grep -rlZ '^// Added by AppGallery to this copy' lib | xargs -0 -r perl -0777 -pi -e 's|\n// Added by AppGallery to this copy\..*||s'
@@ -174,6 +174,11 @@ visit() { # visit <folder> <state> <route>
   mkdir -p "$OUT/$1"
   [ "$(date +%s)" -lt "$END" ] || { failed "$3" 124 >"$f.json"; return; } # out of time
   local attempt=capture
+  local ROLE=""
+  if [[ $3 == +* ]] && [ -s "$OUT/opener_roles.json" ]; then
+    ROLE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$OUT/opener_roles.json" "$3")
+    [[ " $ROLES " == *" $ROLE "* ]] || ROLE=""
+  fi
   go() { # up to six goes: a page left half tapped goes on where it stopped
     for _ in 1 2 3 4 5 6; do
       page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?

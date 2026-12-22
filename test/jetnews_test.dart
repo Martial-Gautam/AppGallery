@@ -17,7 +17,7 @@ void main() {
     (tester) async {
       final gallery = Gallery.open(File(path!).readAsBytesSync());
       expect(gallery.name.toLowerCase(), sample.toLowerCase());
-      expect(gallery.version, startsWith('1.0'));
+      expect(gallery.version, sample == 'Notly' ? '0.2.0' : startsWith('1.0'));
       final routes = gallery.screens
           .where((s) => s.group == 'Screens')
           .map((s) => s.route);
@@ -25,7 +25,11 @@ void main() {
       final metrics =
           jsonDecode(File.fromUri(report).readAsStringSync()) as Map;
       final nav = metrics['navigation'] as Map;
-      expect(nav['adapter'], sample == 'JetNews' ? 'navigation3' : 'compose');
+      expect(nav['adapter'], switch (sample) {
+        'JetNews' => 'navigation3',
+        'Notly' => 'tabs',
+        _ => 'compose',
+      });
       expect(nav['unresolved'], gallery.needsHelp.length);
       final fixtures = metrics['fixtures'] as Map;
       expect(
@@ -39,6 +43,14 @@ void main() {
         expect(metrics['states'].keys, ['full']);
       }
       switch (sample) {
+        case 'Notly':
+          expect(routes, unorderedEquals(['/', '/search', '/ask']));
+          expect(nav['destinations'], 3);
+          expect(metrics['pictures'], 8);
+          final pictures = gallery.screens.map(
+            (s) => gallery.picture(s.shots.first),
+          );
+          expect(pictures.map(base64Encode).toSet(), hasLength(3));
         case 'JetNews':
           expect(
             routes,

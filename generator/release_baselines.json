@@ -1,4 +1,24 @@
 {
+  "Notly": {
+    "runner": "ubuntu-24.04-x86_64",
+    "revision": "c6199a23302fb0b5518e832f62352e6ac7dcbf37",
+    "seconds": 300,
+    "opened": 0,
+    "total": 0,
+    "allStates": 3,
+    "ok": {"full": 3},
+    "misses": [],
+    "layouts": [
+      ["Full/Dark/412x915x1/en", "Full/Light/360x640x1/en", "Full/Light/412x915x1/en",
+       "Full/Light/412x915x2/en", "Full/Light/800x1280x1/en", "Full/Light/915x412x1/en"],
+      ["Full/Light/412x915x1/en"]
+    ],
+    "entries": {
+      "root": ["/", "Screens", 0],
+      "search": ["/search", "Screens", 1],
+      "ask": ["/ask", "Screens", 1]
+    }
+  },
   "JetNews": {
     "runner": "ubuntu-24.04-x86_64",
     "revision": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d",

@@ -8,6 +8,7 @@ import androidx.compose.runtime.tooling.CompositionData
 import androidx.compose.runtime.tooling.CompositionGroup
 import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -406,6 +407,43 @@ class Gallery {
         }
     }
 
+    // Apps with local tab state have no navigation graph. Select only labelled
+    // tabs and resolve the node again after every recomposition.
+    private fun tabs() {
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasClickAction()
+        fun label(node: androidx.compose.ui.semantics.SemanticsNode): String =
+            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString(" ") { it.text }
+                .ifBlank { node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.joinToString(" ") }
+        val nodes = compose.onAllNodes(tab).fetchSemanticsNodes()
+        val names = nodes.map(::label)
+        val home = nodes.singleOrNull { it.config.getOrElse(SemanticsProperties.Selected) { false } }
+        check(home != null && names.none { it.isBlank() } && names.distinct().size == names.size) {
+            "Expected uniquely labelled Compose tabs with one selection"
+        }
+        fun select(name: String): Boolean {
+            val match = tab and SemanticsMatcher("tab label") { label(it) == name }
+            val selected = match and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+            if (compose.onAllNodes(selected).fetchSemanticsNodes().size == 1) return true
+            if (compose.onAllNodes(match).fetchSemanticsNodes().size != 1) return false
+            compose.onNode(match).performClick()
+            settle()
+            return compose.onAllNodes(selected).fetchSemanticsNodes().size == 1
+        }
+        navigation.put("adapter", "tabs").put("destinations", names.size)
+        for ((i, name) in names.withIndex()) {
+            if (name == label(home)) continue
+            val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60)
+            val path = "/" + slug.takeUnless { it.isBlank() || it == "root" }.orEmpty().ifEmpty { "tab-${i+1}" }
+            if (i >= 12 || System.currentTimeMillis() - born > 120000) {
+                miss(path, "Tab exploration limit")
+                continue
+            }
+            if (select(name)) page(path) else miss(path, "Tab did not become selected")
+            if (!select(label(home))) restart()
+            check(select(label(home))) { "Could not restore initial tab" }
+        }
+    }
+
     @Test fun gallery() {
         log("test started")
         isDebugInspectorInfoEnabled = true
@@ -418,7 +456,11 @@ class Gallery {
         setView(sizes.first(), false, fresh = true)
         page("/")
         val stacks = backStacks()
-        if (stacks.isNotEmpty()) navigation3(stacks) else composeRoutes()
+        when {
+            stacks.isNotEmpty() -> navigation3(stacks)
+            System.getenv("NAVIGATION") == "Compose tabs" && graphs().isEmpty() -> tabs()
+            else -> composeRoutes()
+        }
         if (!empty) File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
         if (empty || System.getenv("CAPTURE_MODE") == "preview") {
             for ((route, record) in pages) {

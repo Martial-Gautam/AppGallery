@@ -22,6 +22,8 @@ import 'schema.dart';
 import 'phone.dart';
 import 'world.dart';
 
+part 'interactions.dart';
+
 final env = Platform.environment;
 
 /// How long to keep tapping; none when not asked to.
@@ -31,18 +33,18 @@ final _tapSeconds = int.parse(env['TAP_SECONDS'] ?? '0');
 final views = (env['VIEWS'] ?? '412x915x1').split(' ');
 
 List<String> paths(List<RouteBase> routes, [String parent = '']) => [
-  for (final r in routes) ...[
-    if (r is GoRoute) _join(parent, r.path),
-    ...paths(r.routes, r is GoRoute ? _join(parent, r.path) : parent),
-  ],
+  for (final r in routes) ...[if (r is GoRoute) _join(parent, r.path), ...paths(r.routes, r is GoRoute ? _join(parent, r.path) : parent)],
 ];
 
 /// Pages that sit inside the app's frame, such as its tabs.
 Set<String> framed(List<RouteBase> routes, [String parent = '', bool inside = false]) => {
   for (final r in routes) ...{
     if (r is GoRoute && inside && r.parentNavigatorKey == null) _join(parent, r.path),
-    ...framed(r.routes, r is GoRoute ? _join(parent, r.path) : parent,
-        r is ShellRouteBase || inside && (r is! GoRoute || r.parentNavigatorKey == null)),
+    ...framed(
+      r.routes,
+      r is GoRoute ? _join(parent, r.path) : parent,
+      r is ShellRouteBase || inside && (r is! GoRoute || r.parentNavigatorKey == null),
+    ),
   },
 };
 String _join(String a, String b) {
@@ -70,6 +72,7 @@ void main() {
       return;
     }
     _openers[e.object] = 'lib/${lines.first[1]}:${lines.first[2]}';
+    _callers[e.object] = lines.take(3).map((m) => 'lib/${m[1]}:${m[2]}').toList();
     opened.add(_openers[e.object]!);
   });
   final mode = Mode.values.byName(env['MODE'] ?? 'empty');
@@ -102,17 +105,21 @@ void main() {
       tester.view.physicalSize = Size(w, h);
       tester.platformDispatcher.textScaleFactorTestValue = text;
     }
+
     show(views.first);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.platformBrightnessTestValue = light ? Brightness.light : Brightness.dark;
-    await tester.runAsync(() => loadFonts([
-      for (final w in ['Regular', 'Medium', 'Bold']) '${env['FONTS']}/Roboto-$w.ttf',
-    ]));
+    await tester.runAsync(
+      () => loadFonts([
+        for (final w in ['Regular', 'Medium', 'Bold']) '${env['FONTS']}/Roboto-$w.ttf',
+      ]),
+    );
     Future<void> settle(int frames) async {
       for (var i = 0; i < frames; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+
     // Files and pictures load in real time, not in the test's own.
     Future<void> load(int times, int frames) async {
       for (var i = 0; i < times; i++) {
@@ -120,6 +127,7 @@ void main() {
         await settle(frames);
       }
     }
+
     // The picture of what is on screen now, at every size.
     Future<List<Map<String, Object?>>> shoot(String file) async {
       seen.addAll(_shown(tester));
@@ -137,7 +145,10 @@ void main() {
         final png = '$file@$view.png';
         final (colors, bright) = (await tester.runAsync(() => _capture(tester, '${out.path}/$png')))!;
         shots.add({
-          'view': view, 'file': png, 'colors': colors, 'bright': bright,
+          'view': view,
+          'file': png,
+          'colors': colors,
+          'bright': bright,
           'errorWidgets': find.byType(ErrorWidget).evaluate().length,
           'errors': errors.toSet().toList(),
         });
@@ -163,6 +174,7 @@ void main() {
         final nav = find.byType(Navigator, skipOffstage: false).evaluate().firstOrNull;
         return last = nav == null ? last! : GoRouter.of(nav);
       }
+
       final all = paths(router().configuration.routes).toSet();
       if (only.isEmpty) {
         File('${env['OUT']}/paths.txt').writeAsStringSync(all.join('\n'));
@@ -188,6 +200,7 @@ void main() {
         await settle(15);
         await load(3, 2);
       }
+
       // People reach a page through the first screen, which loads shared data
       // and may open a popup. Do the same, then go to the page.
       if (mode != Mode.signedOut && only != '/') {
@@ -212,30 +225,30 @@ void main() {
       // close it, then save what is underneath.
       final popups = <Map<String, Object?>>[];
       for (var top = _popup(tester); top?.$2 is PopupRoute && popups.length < 4; top = _popup(tester)) {
-        popups.add({
-          'id': 'auto${popups.length + 1}', ..._about(tester, top!.$2),
-          'shots': await shoot('${name}__auto${popups.length + 1}'),
-        });
+        popups.add({'id': 'auto${popups.length + 1}', ..._about(tester, top!.$2), 'shots': await shoot('${name}__auto${popups.length + 1}')});
         top.$1.pop();
         await settle(6);
       }
       // A page that was left half tapped: keep what it has and go on from there.
       final before = File('${out.path}/$name.json');
-      final Map<String, Object?> result = before.existsSync() ? jsonDecode(before.readAsStringSync()) as Map<String, Object?> : {
-        'schemaVersion': 1,
-        'path': only,
-        'landed': at.contains(path) ? path : at.lastOrNull,
-        'target': path,
-        'home': home,
-        'reached': at.contains(path),
-        'popups': popups, 'opened': opened.toList(),
-        'base': _shown(tester).toList(),
-        'shots': opener == null ? await shoot(name) : const [],
-        'texts': _texts(find.byType(RichText)),
-        'printed': printed,
-        'requests': net.log,
-        'channels': GalleryBinding.asked.toList(),
-      };
+      final Map<String, Object?> result = before.existsSync()
+          ? jsonDecode(before.readAsStringSync()) as Map<String, Object?>
+          : {
+              'schemaVersion': 1,
+              'path': only,
+              'landed': at.contains(path) ? path : at.lastOrNull,
+              'target': path,
+              'home': home,
+              'reached': at.contains(path),
+              'popups': popups,
+              'opened': opened.toList(),
+              'base': _shown(tester).toList(),
+              'shots': opener == null ? await shoot(name) : const [],
+              'texts': _texts(find.byType(RichText)),
+              'printed': printed,
+              'requests': net.log,
+              'channels': GalleryBinding.asked.toList(),
+            };
       // In one step, so a page that is stopped half way leaves a whole file.
       void save() => (File('${before.path}.new')..writeAsStringSync(jsonEncode(result))).renameSync(before.path);
       if (!before.existsSync()) save();
@@ -251,8 +264,13 @@ void main() {
         final started = theme();
         void note({required bool done}) {
           result.addAll({
-            'opened': opened.toList(), 'seen': seen.toList(), 'leads': leads.toList(), 'tapped': tapped.toList(), 'kinds': kinds.toList(),
-            'seconds': spent + left.elapsed.inSeconds, 'done': done,
+            'opened': opened.toList(),
+            'seen': seen.toList(),
+            'leads': leads.toList(),
+            'tapped': tapped.toList(),
+            'kinds': kinds.toList(),
+            'seconds': spent + left.elapsed.inSeconds,
+            'done': done,
           });
           save();
         }
@@ -265,6 +283,9 @@ void main() {
           // First as it is, then with every field filled in, which is what wakes
           // up a form's buttons, and last the back button, which may ask first.
           var step = 0;
+          final lists = _ListVisit();
+          final extended = mode == Mode.full && !light;
+          if (extended) lists.remember(on);
           // Buttons that swapped what is on screen, such as tabs and "Show
           // more", with how often each was used again to bring things back.
           final swaps = <String, int>{};
@@ -276,12 +297,18 @@ void main() {
             String key(_Spot s) => step == 0 ? s.key : '${s.key}|filled';
             String place(_Spot s) => step == 0 ? s.place : '${s.place}|filled';
             final now = step > 1 ? <_Spot>[] : _spots(tester, on).toList();
-            final todo = now.where((s) =>
-                !tapped.contains(key(s)) && (perPlace[place(s)] ?? 0) < (step == 0 ? 8 : 2) && (step == 0 || !opens.contains(s.key))).toList();
+            final todo = now
+                .where((s) => !tapped.contains(key(s)) && (perPlace[place(s)] ?? 0) < (step == 0 ? 8 : 2) && (step == 0 || !opens.contains(s.key)))
+                .toList();
             if (step == 0) waiting.addAll(todo.map((s) => s.key));
             // Signing out ends the visit, so it goes last.
-            var spot = todo.where((s) => !_leaves.hasMatch(s.label)).firstOrNull ?? todo.firstOrNull;
+            var spot =
+                (extended ? todo.where(_choice).firstOrNull : null) ?? todo.where((s) => !_leaves.hasMatch(s.label)).firstOrNull ?? todo.firstOrNull;
             if (spot == null) {
+              if (extended && step == 0 && lists.advance()) {
+                await settle(3);
+                continue;
+              }
               final swap = now.where((s) => (swaps[s.key] ?? 9) < 2).firstOrNull;
               if (swap != null) {
                 swaps[swap.key] = swaps[swap.key]! + 1;
@@ -344,6 +371,7 @@ void main() {
               await load(1, 2);
               return _popup(tester)?.$2;
             }
+
             try {
               final already = _notice(tester);
               final top = await press(spot);
@@ -379,6 +407,10 @@ void main() {
                       }
                       if (on != null && _popup(tester)?.$2 != on) on = await reopen();
                       if (on == null && depth > 1) return null;
+                      if (step == 1) {
+                        await _fill(tester, on);
+                        await settle(3);
+                      }
                       final again = spot!.element == null ? spot : _spots(tester, on).where((s) => s.key == spot!.key).firstOrNull;
                       return again == null ? null : await press(again);
                     });
@@ -400,7 +432,12 @@ void main() {
               await settle(5);
             }
             leads.addAll(open()); // pages this one links to
-            if (step < 2 && spot.element != null && !opens.contains(spot.key) && open().contains(path) && open().length == at.length && _popup(tester)?.$2 == on) {
+            if (step < 2 &&
+                spot.element != null &&
+                !opens.contains(spot.key) &&
+                open().contains(path) &&
+                open().length == at.length &&
+                _popup(tester)?.$2 == on) {
               final after = {for (final s in _spots(tester, on)) s.key};
               if (now.any((s) => s.key != spot!.key && !after.contains(s.key))) swaps[spot.key] = 0;
             }
@@ -413,8 +450,18 @@ void main() {
               if (on == null) break;
             }
           }
+          lists.restore();
         }
+
         if (opener != null) {
+          // Only this isolated supplemental visit may simulate a successful
+          // row-returning mutation. Explicit fixture replies still win.
+          final schema = net.world.schema;
+          for (final entry in schema.functions.entries) {
+            if (entry.value.$1 == 'scalar' && schema.tables.containsKey(entry.value.$2)) {
+              schema.reads.add(entry.key);
+            }
+          }
           Object? owner(bool Function(Object) isIt) {
             for (final e in tester.allElements) {
               if (e is StatefulElement && isIt(e.state)) return e.state;
@@ -422,6 +469,7 @@ void main() {
             }
             return null;
           }
+
           Future<Route<dynamic>?> direct() async {
             await visit();
             final inside = find.byType(Scaffold).evaluate().lastOrNull ?? find.byType(Navigator).evaluate().last;
@@ -429,13 +477,25 @@ void main() {
             if (opener.show case final show? when opener.route == null || needs != null && owner(needs) == null) {
               final nav = Navigator.of(inside, rootNavigator: true);
               if (RegExp(r'(Screen|Page|Viewer)$').hasMatch(opener.widget)) {
-                unawaited(nav.push(MaterialPageRoute<void>(builder: (c) => Material(type: MaterialType.transparency, child: show(c)))));
+                unawaited(
+                  nav.push(
+                    MaterialPageRoute<void>(
+                      builder: (c) => Material(type: MaterialType.transparency, child: show(c)),
+                    ),
+                  ),
+                );
               } else if (opener.widget.endsWith('Sheet')) {
                 unawaited(showModalBottomSheet<void>(context: inside, useRootNavigator: true, isScrollControlled: true, builder: show));
               } else if (opener.widget.endsWith('Dialog')) {
                 unawaited(showDialog<void>(context: inside, builder: show));
               } else {
-                unawaited(nav.push(MaterialPageRoute<void>(builder: (c) => Scaffold(body: SafeArea(child: show(c))))));
+                unawaited(
+                  nav.push(
+                    MaterialPageRoute<void>(
+                      builder: (c) => Scaffold(body: SafeArea(child: show(c))),
+                    ),
+                  ),
+                );
               }
               await settle(12);
               await load(3, 2);
@@ -444,13 +504,24 @@ void main() {
               final state = needs == null ? null : owner(needs);
               if (needs != null && state == null) throw 'what it belongs to is not on screen';
               final under = _popup(tester)?.$2;
+              _toastFrom.clear();
               call(state, state is State ? state.context : inside);
               await settle(8);
               await load(2, 2);
+              if (_notice(tester) case final n?) {
+                final about = _about(tester, null, inside: n);
+                about['places'] = [..._toastFrom, ...about['places'] as List<String>];
+                if (kinds.add('direct notice ${about['places']}')) {
+                  found.add({'id': 'notice', ...about, 'page': false, 'notice': true, 'shots': await shoot('${name}__notice')});
+                  save();
+                }
+                await _quiet(tester);
+              }
               if (_popup(tester)?.$2 == under) throw 'its code ran and opened nothing';
             }
             return _popup(tester)?.$2;
           }
+
           try {
             final top = await direct();
             if (top != null && kinds.add(only)) {
@@ -498,16 +569,33 @@ void main() {
 // has to be told their names.
 final _foreign = RegExp('[^\\u0000-\\u024f\\ue000-\\uf8ff]');
 const _fonts = [
-  'Noto Color Emoji', 'Noto Sans Devanagari', 'Noto Sans Arabic', 'Noto Sans Hebrew', 'Noto Sans Bengali',
-  'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada',
-  'Noto Sans Malayalam', 'Noto Sans Thai', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans', 'Noto Sans Symbols2',
+  'Noto Color Emoji',
+  'Noto Sans Devanagari',
+  'Noto Sans Arabic',
+  'Noto Sans Hebrew',
+  'Noto Sans Bengali',
+  'Noto Sans Gujarati',
+  'Noto Sans Gurmukhi',
+  'Noto Sans Tamil',
+  'Noto Sans Telugu',
+  'Noto Sans Kannada',
+  'Noto Sans Malayalam',
+  'Noto Sans Thai',
+  'Noto Sans CJK SC',
+  'Noto Sans CJK JP',
+  'Noto Sans',
+  'Noto Sans Symbols2',
 ];
-InlineSpan _readable(InlineSpan s) => s is! TextSpan ? s : TextSpan(
-  text: s.text,
-  children: s.children?.map(_readable).toList(),
-  style: (s.style ?? const TextStyle()).copyWith(fontFamilyFallback: [...?s.style?.fontFamilyFallback, ..._fonts]),
-  recognizer: s.recognizer, semanticsLabel: s.semanticsLabel, locale: s.locale,
-);
+InlineSpan _readable(InlineSpan s) => s is! TextSpan
+    ? s
+    : TextSpan(
+        text: s.text,
+        children: s.children?.map(_readable).toList(),
+        style: (s.style ?? const TextStyle()).copyWith(fontFamilyFallback: [...?s.style?.fontFamilyFallback, ..._fonts]),
+        recognizer: s.recognizer,
+        semanticsLabel: s.semanticsLabel,
+        locale: s.locale,
+      );
 
 List<String> _texts(Finder f) => [for (final t in f.evaluate()) (t.widget as RichText).text.toPlainText()];
 
@@ -554,11 +642,18 @@ Map<String, Object?> _about(WidgetTester tester, Route<dynamic>? route, {Element
     if (e.widget case final RichText t) texts.add(t.text.toPlainText());
     e.visitChildren(look);
   }
+
   if (inside != null) look(inside);
   for (final scope in find.byWidgetPredicate((w) => w.runtimeType.toString().startsWith('_ModalScope<')).evaluate()) {
     if (route != null && identical((scope.widget as dynamic).route, route)) look(scope);
   }
-  return {'name': name, 'places': {if (route != null) ?_openers[route], ...places}.toList(), 'texts': texts, 'page': route is! PopupRoute};
+  return {
+    'name': name,
+    'places': {if (route != null) ?_openers[route], ...places}.toList(),
+    if (route != null) 'callers': _callers[route] ?? <String>[],
+    'texts': texts,
+    'page': route is! PopupRoute,
+  };
 }
 
 /// The lines that called for each layer the app put on screen since the last tap.
@@ -573,13 +668,21 @@ Element? _notice(WidgetTester tester) {
       if (_place(c) != null) mine = true;
       if (!page) c.visitChildren(look);
     }
+
     look(e);
     return mine && !page;
   }
-  return find.byWidgetPredicate((w) => switch (w) {
-    SnackBar(:final animation) || MaterialBanner(:final animation) => animation != null, // inline ones have none
-    _ => _toastFrom.isNotEmpty && '${w.runtimeType}' == '_OverlayEntryWidget',
-  }).evaluate().where((e) => e.widget is SnackBar || e.widget is MaterialBanner || own(e)).firstOrNull;
+
+  return find
+      .byWidgetPredicate(
+        (w) => switch (w) {
+          SnackBar(:final animation) || MaterialBanner(:final animation) => animation != null, // inline ones have none
+          _ => _toastFrom.isNotEmpty && '${w.runtimeType}' == '_OverlayEntryWidget',
+        },
+      )
+      .evaluate()
+      .where((e) => e.widget is SnackBar || e.widget is MaterialBanner || own(e))
+      .firstOrNull;
 }
 
 /// Takes notifications away: SnackBars and banners at once, toasts in their own time.
@@ -597,12 +700,14 @@ Future<void> _quiet(WidgetTester tester) async {
 
 /// The line of the app each sheet or dialog was opened from, and all of them.
 final _openers = Expando<String>();
+final _callers = Expando<List<String>>();
 final opened = <String>{};
 
 /// The app's own widgets that were on screen in any picture.
 final seen = <String>{};
 Set<String> _shown(WidgetTester tester) => {
-  for (final e in tester.allElements) if ('${e.widget.runtimeType}'.split('<').first case final t when _classes.contains(t)) t,
+  for (final e in tester.allElements)
+    if ('${e.widget.runtimeType}'.split('<').first case final t when _classes.contains(t)) t,
 };
 
 /// The fields in [on], or on the page, that can be typed in.
@@ -613,16 +718,20 @@ List<Element> _fields(WidgetTester tester, Route<dynamic>? on) => [
 
 /// Types something fitting in every field that is still empty.
 Future<void> _fill(WidgetTester tester, Route<dynamic>? on) async {
-  for (final e in _fields(tester, on)) {
+  for (final e in _fields(tester, on).take(8)) {
     if (!e.mounted) continue;
     final field = e.widget as EditableText;
     if (field.controller.text.isNotEmpty) continue;
     final hint = e.findAncestorWidgetOfExactType<TextField>()?.decoration;
     final about = '${hint?.labelText} ${hint?.hintText}'.toLowerCase(), type = field.keyboardType;
-    final text = type == TextInputType.emailAddress || about.contains('email') ? 'asha@example.com'
-        : type == TextInputType.phone ? '9876500000'
-        : type.index == TextInputType.number.index ? '123456'
-        : type == TextInputType.url || about.contains('link') ? 'https://example.com'
+    final text = type == TextInputType.emailAddress || about.contains('email')
+        ? 'asha@example.com'
+        : type == TextInputType.phone
+        ? '9876500000'
+        : type.index == TextInputType.number.index
+        ? '123456'
+        : type == TextInputType.url || about.contains('link')
+        ? 'https://example.com'
         : 'Asha Rao';
     try {
       await tester.enterText(find.byElementPredicate((x) => x == e), text);
@@ -664,7 +773,10 @@ Iterable<_Spot> _spots(WidgetTester tester, Route<dynamic>? on) sync* {
     RawGestureDetector(:final gestures) => (gestures.containsKey(TapGestureRecognizer), gestures.containsKey(LongPressGestureRecognizer)),
     _ => (false, false),
   };
-  double area(Element e) => switch (e.renderObject) { RenderBox(hasSize: true, :final size) => size.width * size.height, _ => 0 };
+  double area(Element e) => switch (e.renderObject) {
+    RenderBox(hasSize: true, :final size) => size.width * size.height,
+    _ => 0,
+  };
   final tappable = find.byWidgetPredicate((w) => answers(w) != (false, false));
   for (final e in tappable.evaluate()) {
     if (on != null && ModalRoute.of(e) != on) continue;
@@ -681,6 +793,7 @@ Iterable<_Spot> _spots(WidgetTester tester, Route<dynamic>? on) sync* {
       if (c.widget case final Icon i) texts.add('icon ${i.semanticLabel ?? i.icon?.codePoint.toRadixString(16)}');
       c.visitChildren(read);
     }
+
     read(e);
     // In a sheet drawn by Flutter itself, such as a calendar, only the button
     // that goes on is worth a tap: the next thing may open after it.
@@ -705,10 +818,7 @@ Iterable<_Spot> _spots(WidgetTester tester, Route<dynamic>? on) sync* {
 
 // Every page on the stack, tabs included.
 List<String> _open(List<RouteMatchBase> matches) => [
-  for (final m in matches) ...[
-    m.matchedLocation,
-    if (m is ShellRouteMatch) ..._open(m.matches),
-  ],
+  for (final m in matches) ...[m.matchedLocation, if (m is ShellRouteMatch) ..._open(m.matches)],
 ];
 
 // Saves the whole screen; returns how many colours a coarse sample saw and

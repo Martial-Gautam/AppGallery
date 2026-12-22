@@ -65,5 +65,6 @@ def read(file, *, images=False, expected=None):
         require(isinstance(pop.get('tap', ''), str), key + 'tap')
         require(strings(pop.get('texts')), key + 'texts')
         require(strings(pop.get('places')) and all(re.fullmatch(r'.+:\d+', p) for p in pop['places']), key + 'places')
+        require(strings(pop.get('callers', [])) and all(re.fullmatch(r'.+:\d+', p) for p in pop.get('callers', [])), key + 'callers')
         shots(pop, key)
     return row

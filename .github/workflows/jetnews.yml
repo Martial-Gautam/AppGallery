@@ -23,6 +23,7 @@ jobs:
           - { sample: Jetsnack, source: Jetsnack }
           - { sample: Reply, source: Reply }
           - { sample: RouteChecks, source: Jetsnack }
+          - { sample: Notly, source: "." }
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -32,10 +33,10 @@ jobs:
         run: bash appgallery/generator/check_isolation.sh --live
       - uses: actions/checkout@v7
         with:
-          repository: android/compose-samples
-          ref: 924e1b5587f54f1a8b48c39aee0f30c2f503f97d
+          repository: ${{ matrix.sample == 'Notly' && 'Martial-Gautam/notly' || 'android/compose-samples' }}
+          ref: ${{ matrix.sample == 'Notly' && 'c6199a23302fb0b5518e832f62352e6ac7dcbf37' || '924e1b5587f54f1a8b48c39aee0f30c2f503f97d' }}
           path: samples
-          sparse-checkout: ${{ matrix.source }}
+          sparse-checkout: ${{ matrix.sample != 'Notly' && matrix.source || '' }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -46,10 +47,13 @@ jobs:
       - name: Prepare the Hilt and bottom sheet fixture
         if: matrix.sample == 'RouteChecks'
         run: bash appgallery/generator/android/prepare_fixture.sh samples/Jetsnack samples/RouteChecks
+      - name: Install Notly's compile SDK
+        if: matrix.sample == 'Notly'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - id: gallery
         uses: ./appgallery
         with:
-          app-dir: samples/${{ matrix.sample }}
+          app-dir: samples/${{ matrix.sample == 'Notly' && '.' || matrix.sample }}
           flutter-version: '3.44.9'
           cache-dependencies: "true"
           publish: "false"
@@ -74,7 +78,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[benchmark]')
         run: |
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
-          python3 appgallery/generator/check_performance.py "${{ matrix.sample }}" "samples/${{ matrix.sample }}" "$RUNNER_TEMP/appgallery"
+          python3 appgallery/generator/check_performance.py "${{ matrix.sample }}" "samples/${{ matrix.sample == 'Notly' && '.' || matrix.sample }}" "$RUNNER_TEMP/appgallery"
           git -C samples diff --exit-code HEAD
       - uses: actions/upload-artifact@v7
         if: always()

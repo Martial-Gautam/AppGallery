@@ -90,6 +90,8 @@ def main(out, app, started=None, *, android=False):
 
     pages, popups, help_, files, places, same_as = [], {}, [], {}, set(), {}
     filled = set() # (popup, run) that already has its pictures
+    evidence = collections.defaultdict(set)
+    content = {}
     for p in paths + direct:
         shots, bad = [], {}
         for run, mode, t in runs:
@@ -112,16 +114,26 @@ def main(out, app, started=None, *, android=False):
             if why: continue
             shots += take(r.get('shots', []))
             for pop in r['popups']:
+                if not any(not s['errorWidgets'] for s in pop['shots']): continue
                 if p in direct:
                     if pop['shots'][0]['colors'] <= 3 and not ''.join(pop['texts']).strip() or pop['shots'][0]['errorWidgets']: continue
                     # A screen shown on its own only fills a gap.
                     if p.split('.')[1:] == p.split('.')[2:] * 2 and any(o['name'] == pop['name'] and k[0] != p for k, o in popups.items()): continue
                     # What tapping found from there counts when it is new, and a whole screen.
-                    if pop['id'] != 'direct' and (p, pop['id']) not in popups and (
+                    if pop['id'] != 'direct' and not pop.get('notice') and (p, pop['id']) not in popups and (
                         pop['page'] and not re.search('(Screen|Page|Viewer)$', pop['name'] or '') or {*pop['places'][:1], *elsewhere(pop)[:1]} <= places): continue
-                places |= set(pop['places'])
+                sources = set(pop['places']) | set(pop.get('callers', []))
+                places |= sources
+                for source in sources:
+                    evidence[source].add('supplemental' if p in direct else 'interaction')
                 # The same sheet opened from two pages is shown once.
-                key = same_as.setdefault(json.dumps([pop['name'], pop['places'][:8], elsewhere(pop)[:3]]), (p, pop['id']))
+                identity = [pop['name'], pop['places'][:8], elsewhere(pop)[:3]]
+                if not android and (not sources or pop.get('notice')):
+                    identity.append(readable(' '.join(pop['texts'])))
+                key = same_as.setdefault(json.dumps(identity), (p, pop['id']))
+                if not android:
+                    signature = (run, pop['page'], tuple(sorted(sources)), digest(run, pop['shots'][0]))
+                    key = content.setdefault(signature, key)
                 if (key, run) in filled and key != (p, pop['id']): continue
                 filled.add((key, run))
                 one = popups.setdefault(key, dict(name=pop['name'], tap=pop.get('tap', ''), page=pop['page'], notice=pop.get('notice', False),
@@ -145,12 +157,24 @@ def main(out, app, started=None, *, android=False):
 
     sites, opened = ({} if android else call_sites(app)), 0
     lines = collections.defaultdict(set)
+    results = []
     for place in places: f, n = place.rsplit(':', 1); lines[f].add(int(n))
     for f, spans in sites.items():
+        source = (app / f).read_text(errors='replace')
+        code = source.splitlines()
+        for a, b in spans:
+            via = sorted({kind for n in lines[f] if a <= n <= b for kind in evidence[f'{f}:{n}']})
+            item = dict(site=f'{f}:{a}', status='captured' if via else 'unresolved', via=via)
+            if re.search(r'\b(?:nfc|Nfc|NFC)\w*', source) and re.search(r'qr_camera|mobile_scanner', source):
+                item['external'] = 'NFC or camera input for live scanning'
+            elif re.search(r'lastRemoteEvent|onRemoteEvent', '\n'.join(code[max(0,a-10):a])):
+                item['external'] = 'remote event'
+            results.append(item)
         closed = [a for a, b in spans if not any(a <= n <= b for n in lines[f])]
         opened += len(spans) - len(closed)
         if closed: help_.append(dict(screen=f"Popups in {f.removeprefix('lib/')}", reason=f"did not open: line{'s' if len(closed) > 1 else ''} {', '.join(map(str, closed))}"))
     total = sum(map(len, sites.values()))
+    if not android: report['popupResults'] = results
 
     assert len({s['id'] for s in pages + pops}) == len(pages + pops)
     if android:
