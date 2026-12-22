@@ -16,6 +16,9 @@ mkdir -p "${2:?out dir}"; out=$(cd "$2" && pwd)
 export ABOUT=${ABOUT:-} FIXTURES=$out/fixtures.json OUT=$out FLUTTER_TEST=true UNIT_TEST_ASSETS=$PWD/build/flutter_assets
 ENTRY=${ENTRY:-lib/main.dart} PREFS=${PREFS:-'{}'} PARALLEL=${PARALLEL:-$(nproc)}
 key=${LLM_KEY:-}; unset LLM_KEY # kept from the app while it runs; its build still shares this step
+export PERF="$here/performance.py"
+: >"$out/workers.tsv"
+if [ "${CAPTURE_MODE:-full}" = preview ]; then key=; fi
 if [ -f screenwalk-fixtures.json ]; then
   export FIXTURES="$PWD/screenwalk-fixtures.json"
   key=
@@ -48,7 +51,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 MIGRATIONS=$(find "$root" -type d -path '*supabase/migrations' -not -path '*/node_modules/*' -not -path '*/build/*' | head -1); export MIGRATIONS
 echo "app: $APP, database: ${MIGRATIONS:-none found}"
 
-flutter pub get >"$out/pub.log" 2>&1 || { tail -20 "$out/pub.log"; stop "flutter pub get failed"; }
+python3 "$PERF" measure "$out" dependencies flutter pub get >"$out/pub.log" 2>&1 || { tail -20 "$out/pub.log"; stop "flutter pub get failed"; }
 sdk=$(flutter --version --machine 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["flutterRoot"])')
 flutter precache --linux >/dev/null 2>&1
 export FONTS=$sdk/bin/cache/artifacts/material_fonts TESTER=$sdk/bin/cache/artifacts/engine/linux-x64/flutter_tester
@@ -153,7 +156,7 @@ export HOME_FOR_APP; HOME_FOR_APP=$(mktemp -d); trap 'clean; rm -rf "$t" "$HOME_
 page() { # page <state> <route> <name> <seconds>
   local h; h=$(mktemp -d -p "$HOME_FOR_APP")
   # Only what is named here reaches the app, so no keys or tokens do.
-  $ALONE timeout -k 3 "$4" env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+  python3 "$PERF" measure "$OUT" "${attempt:-discovery}" $ALONE timeout -k 3 "$4" env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
     MIGRATIONS="$MIGRATIONS" FIXTURES="$FIXTURES" OUT="$OUT" APP_NAME="$APP_NAME" FONTS="$FONTS" SESSIONS="$SESSIONS" \
     FLUTTER_TEST=true UNIT_TEST_ASSETS="$UNIT_TEST_ASSETS" PREFS="$PREFS" VIEWS="${VIEWS:-412x915x1}" THEME="${THEME:-}" \
     TAP_SECONDS="${TAP_SECONDS:-0}" ${LATE:+LATE=1} ROLE="${ROLE:-}" \
@@ -170,9 +173,11 @@ visit() { # visit <folder> <state> <route>
   [ -f "$f.json" ] && return
   mkdir -p "$OUT/$1"
   [ "$(date +%s)" -lt "$END" ] || { failed "$3" 124 >"$f.json"; return; } # out of time
+  local attempt=capture
   go() { # up to six goes: a page left half tapped goes on where it stopped
     for _ in 1 2 3 4 5 6; do
       page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?
+      attempt=retry
       [ -f "$f.json" ] && grep -q '"done":false' "$f.json" && [ "$(date +%s)" -lt "$END" ] || break
     done
   }
@@ -196,7 +201,7 @@ export -f page visit
 given=" $(tr '\n=' '  ' <<<"${DEFINES:-}") "
 flags=$(grep -rhzoE "bool\.fromEnvironment\(\s*'[A-Za-z0-9_]+'" lib | tr '\0' '\n' | grep -oE "'[^']+'" | tr -d "'" | sort -u | while read -r f; do [[ $given == *" $f "* ]] || echo "$f"; done)
 build() {
-  flutter build bundle "${defines[@]}" $([ $# = 0 ] || printf -- '--dart-define=%s=true ' "$@") --debug --target-platform linux-x64 \
+  python3 "$PERF" measure "$out" build flutter build bundle "${defines[@]}" $([ $# = 0 ] || printf -- '--dart-define=%s=true ' "$@") --debug --target-platform linux-x64 \
     -t "$t/gallery_test.dart" >"$out/build.log" 2>&1 || return 1
 }
 broken() { grep -m 20 -A 2 "Error" "$out/build.log"; stop "the app did not compile"; }
@@ -215,11 +220,13 @@ fi
 [ -f "$out/paths.txt" ] || { tail -30 "$out/paths.log"; stop "the app did not start, so its pages could not be listed"; }
 [ -z "${ROUTES:-}" ] || printf '%s' "${ROUTES// /$'\n'}" >"$out/paths.txt"
 echo "switches on:" $(cat "$out/flags.txt")
+PARALLEL=$(python3 "$PERF" workers "$out" "$PARALLEL") || stop "Could not determine capture parallelism."
 echo "pages: $(sed -e '$a\' "$out/paths.txt" | wc -l), $PARALLEL at a time"
 
 sizes=${SIZES:-"412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2"}; base=${sizes%% *}
 run() { # run <folder> <state>, with VIEWS and THEME set
   local from=$SECONDS
+  PARALLEL=$(python3 "$PERF" workers "$out" "$PARALLEL") || stop "Could not update capture parallelism."
   while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/${LIST:-paths.txt}" |
     SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -0 -P "$PARALLEL" -n 3 bash -c 'visit "$0" "$1" "$2"'
   echo "$1${LIST:+, straight from the code}: $((SECONDS - from)) s"
@@ -232,25 +239,29 @@ if [ -n "$key" ] && [ -n "$MIGRATIONS" ]; then
   rm -rf "$out/full"
 fi
 export TAP_SECONDS=${TAP_SECONDS:-90}
+if [ "${CAPTURE_MODE:-full}" = preview ]; then sizes=$base; fi
 VIEWS=$sizes run full full
 # A page whose address names a section, such as /settings/privacy, is one page
 # for each section the taps led to.
 if python3 "$here/sections.py" "$out"; then VIEWS=$sizes run full full; fi
-for s in signedOut empty error offline loading; do VIEWS=$base run $s $s; done
-# What tapping could not reach is opened straight from the app's own code.
-rm -f "$out"/full*/_[0-9]* "$out"/openers*.txt; ready=
-if python3 "$here/openers.py" "$PWD" "$out" && [ -s "$out/openers.txt" ]; then
-  for _ in 1 2 3 4 5 6 7 8; do
-    build $(cat "$out/flags.txt") && ready=yes && break
-    cp "$out/build.log" "$out/openers.log"
-    python3 "$here/openers.py" "$PWD" "$out" "$out/build.log" || break
-  done
+if [ "${CAPTURE_MODE:-full}" != preview ]; then
+  for s in signedOut empty error offline loading; do VIEWS=$base run $s $s; done
+  # What tapping could not reach is opened straight from the app's own code.
+  rm -f "$out"/full*/_[0-9]* "$out"/openers*.txt; ready=
+  if python3 "$here/openers.py" "$PWD" "$out" && [ -s "$out/openers.txt" ]; then
+    for _ in 1 2 3 4 5 6 7 8; do
+      build $(cat "$out/flags.txt") && ready=yes && break
+      cp "$out/build.log" "$out/openers.log"
+      python3 "$here/openers.py" "$PWD" "$out" "$out/build.log" || break
+    done
+  fi
+  # Without them the gallery is what tapping found.
+  [ "$ready" ] || { clean; rm -f "$out/openers.txt"; build $(cat "$out/flags.txt"); }
+  [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$sizes run full full
+  VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
+  [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 fi
-# Without them the gallery is what tapping found.
-[ "$ready" ] || { clean; rm -f "$out/openers.txt"; build $(cat "$out/flags.txt"); }
-[ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$sizes run full full
-VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
-[ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 # Fewer colours, same look: about a third of the size.
 command -v pngquant >/dev/null && find "$out" -name '*.png' -print0 | xargs -0 -P "$PARALLEL" -n 20 pngquant --ext .png --force --skip-if-larger --quality 75-100 2>/dev/null
-python3 "$here/pack.py" "$out" "$PWD" "$started"
+python3 "$PERF" measure "$out" package python3 "$here/pack.py" "$out" "$PWD" "$started" || exit 1
+python3 "$PERF" finish "$out" "$started" "$PARALLEL"

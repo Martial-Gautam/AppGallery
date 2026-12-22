@@ -32,6 +32,12 @@ inputs:
   sizes:
     description: Sizes for the Full state, as width x height x text size. The first one is used for every state.
     default: 412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2
+  capture-mode:
+    description: "full (default), preview (one Full size, never publishes), or incremental (cache the complete gallery for matching inputs within one UTC day). Use incremental only with synthetic, cacheable data."
+    default: full
+  cache-dependencies:
+    description: Cache Android Gradle wrapper, downloaded modules and Robolectric SDK jars in GitHub Actions.
+    default: "false"
   publish:
     description: 'Save the gallery on this repo''s "appgallery" branch. Needs "contents: write".'
     default: "true"
@@ -44,6 +50,14 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Allocate a clean capture directory
+      id: output
+      shell: bash
+      run: |
+        out="$RUNNER_TEMP/appgallery"
+        if ! mkdir "$out" 2>/dev/null; then out=$(mktemp -d "$RUNNER_TEMP/appgallery.XXXXXXXX"); fi
+        echo "dir=$out" >>"$GITHUB_OUTPUT"
+
     - name: Set up Flutter
       shell: bash
       working-directory: ${{ inputs.app-dir }}
@@ -67,16 +81,61 @@ runs:
 
     # On its own, so GitHub's token is never near the step that builds the app.
     - name: Fetch the sample data of the last run
-      if: inputs.publish == 'true'
+      if: inputs.publish == 'true' && inputs.capture-mode != 'preview'
       shell: bash
       env:
         TOKEN: ${{ github.token }}
+        CAPTURE_OUT: ${{ steps.output.outputs.dir }}
       run: |
-        out=$RUNNER_TEMP/appgallery; mkdir -p "$out"; cd "$(mktemp -d)"; git init -q
+        out=$CAPTURE_OUT; cd "$(mktemp -d)"; git init -q
         auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
         if git -c http.extraheader="$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" appgallery 2>/dev/null; then
           git show FETCH_HEAD:fixtures.json >"$out/fixtures.json" 2>/dev/null || rm -f "$out/fixtures.json"
         fi
+
+    - name: Identify capture inputs
+      id: keys
+      shell: bash
+      working-directory: ${{ inputs.app-dir }}
+      env:
+        CAPTURE_MODE: ${{ inputs.capture-mode }}
+        ENTRY: ${{ inputs.entry }}
+        ABOUT: ${{ inputs.about }}
+        DEFINES: ${{ inputs.defines }}
+        PREFS: ${{ inputs.prefs }}
+        LIGHT_PREFS: ${{ inputs.light-prefs }}
+        SIZES: ${{ inputs.sizes }}
+        MODULE: ${{ inputs.module }}
+        CACHE_DEPS: ${{ inputs.cache-dependencies }}
+        HAS_MODEL: ${{ inputs.llm-key != '' }}
+        CAPTURE_OUT: ${{ steps.output.outputs.dir }}
+      run: |
+        case "$CAPTURE_MODE" in
+          full|preview|incremental) ;;
+          *) echo "::error::Unknown capture-mode. Use full, preview or incremental."; exit 1 ;;
+        esac
+        if [ "$HAS_MODEL" = true ]; then CAPTURE_MODE=full; fi
+        if [ "$CAPTURE_MODE" = incremental ] || { [ "$CACHE_DEPS" = true ] && [ ! -f pubspec.yaml ]; }; then
+          python3 "$GITHUB_ACTION_PATH/generator/reuse.py" keys "$CAPTURE_OUT" >>"$GITHUB_OUTPUT"
+        fi
+
+    - name: Cache Android downloads
+      id: downloads
+      if: inputs.cache-dependencies == 'true' && steps.keys.outputs.deps != ''
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        key: screenwalk-android-v1-${{ steps.keys.outputs.deps }}
+        path: |
+          ~/.gradle/wrapper/dists
+          ~/.gradle/caches/modules-2/files-2.1
+          ~/.m2/repository/org/robolectric/android-all-instrumented
+
+    - name: Cache completed gallery
+      if: steps.keys.outputs.reuse != ''
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        key: screenwalk-gallery-v1-${{ steps.keys.outputs.reuse }}
+        path: ${{ runner.temp }}/screenwalk-${{ steps.keys.outputs.reuse }}
 
     - name: Make the pictures
       id: make
@@ -91,16 +150,28 @@ runs:
         LIGHT_PREFS: ${{ inputs.light-prefs }}
         SIZES: ${{ inputs.sizes }}
         MODULE: ${{ inputs.module }}
+        CAPTURE_MODE: ${{ inputs.capture-mode }}
+        REUSE_KEY: ${{ steps.keys.outputs.reuse }}
+        CAPTURE_OUT: ${{ steps.output.outputs.dir }}
+        DEPENDENCY_CACHE: ${{ steps.downloads.outputs.cache-hit == 'true' && 'hit' || steps.downloads.outcome == 'success' && 'miss' || 'unmanaged' }}
       run: |
-        out=$RUNNER_TEMP/appgallery; mkdir -p "$out"
+        out=$CAPTURE_OUT
         make=generator/make.sh; [ -f pubspec.yaml ] || make=generator/android/make.sh
-        "$GITHUB_ACTION_PATH/$make" . "$out" | tee "$out/summary.txt"
+        cache="$RUNNER_TEMP/screenwalk-$REUSE_KEY"
+        reuse="$GITHUB_ACTION_PATH/generator/reuse.py"
+        if [ -n "$REUSE_KEY" ] && python3 "$reuse" restore "$out" "$cache" "$REUSE_KEY" >"$out/summary.txt"; then
+          cat "$out/summary.txt"
+        else
+          "$GITHUB_ACTION_PATH/$make" . "$out" | tee "$out/summary.txt"
+          if [ -n "$REUSE_KEY" ]; then python3 "$reuse" store "$out" "$cache" "$REUSE_KEY"; fi
+        fi
         echo "gallery=$out/gallery.zip" >>"$GITHUB_OUTPUT"
         { echo '```'; tail -n 60 "$out/summary.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
 
     - name: Save it on the appgallery branch
-      if: inputs.publish == 'true'
+      if: inputs.publish == 'true' && inputs.capture-mode != 'preview'
       shell: bash
       env:
         TOKEN: ${{ github.token }}
-      run: '"$GITHUB_ACTION_PATH/generator/publish.sh" "$RUNNER_TEMP/appgallery"'
+        CAPTURE_OUT: ${{ steps.output.outputs.dir }}
+      run: '"$GITHUB_ACTION_PATH/generator/publish.sh" "$CAPTURE_OUT"'

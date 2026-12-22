@@ -55,7 +55,8 @@ Future<void> main(List<String> args) async {
     Schema.load(migrations.existsSync() ? migrations.path : null),
     '$root/screenwalk-fixtures.json',
   );
-  for (final state in ['full', 'empty']) {
+  final preview = Platform.environment['CAPTURE_MODE'] == 'preview';
+  for (final state in ['full', if (!preview) 'empty']) {
     var reads = 0;
     final server = await serve(
       world,

@@ -67,6 +67,10 @@ if ! "${alone[@]}" true 2>/dev/null; then
 fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
+perf="$here/../performance.py"
+: >"$out/workers.tsv"
+workers=$(python3 "$perf" workers "$out" "${PARALLEL:-$(nproc)}" android) || stop "Could not determine Gradle parallelism."
+if [ "${CAPTURE_MODE:-full}" = preview ]; then sizes=("${sizes[0]}"); fi
 mkdir "$work/sdk" "$work/home" || exit 1
 runner=()
 if [ -f screenwalk-fixtures.json ]; then
@@ -88,18 +92,19 @@ fi
 # pictures will use, like flutter pub get in make.sh.
 [ -x gradlew ] || stop "Screenwalk builds Android apps with the project's Gradle wrapper. Add gradlew to $PWD."
 props=(); while IFS= read -r l; do [ -n "$l" ] && props+=("-P$l"); done <<<"${DEFINES:-}"
-SCREENWALK_SRC=$here/src timeout -k 15 40m ./gradlew --init-script "$here/screenwalk.init.gradle" "${props[@]}" "$MODULE:writeScreenwalkClasspath" >"$out/gradle.log" 2>&1 ||
+SCREENWALK_SRC=$here/src python3 "$perf" measure "$out" build timeout -k 15 40m ./gradlew --max-workers="$workers" --init-script "$here/screenwalk.init.gradle" "${props[@]}" "$MODULE:writeScreenwalkClasspath" >"$out/gradle.log" 2>&1 ||
   { tail -30 "$out/gradle.log"; stop "The Gradle build of $MODULE failed. The end of its log is above."; }
 dir=${MODULE#:}; dir=${dir//://}
 classpath=$(cat "$dir/build/screenwalk.classpath") || stop "Gradle did not write the test classpath."
 java_bin=$(command -v java)
 # Robolectric resolves the app's files from the module folder.
-(cd "$dir" && timeout -k 5 10m java -cp "$classpath" screenwalk.FetchKt "$work/sdk") >>"$out/gradle.log" 2>&1 ||
+(cd "$dir" && python3 "$perf" measure "$out" sdk timeout -k 5 10m java -cp "$classpath" screenwalk.FetchKt "$work/sdk") >>"$out/gradle.log" 2>&1 ||
   { tail -20 "$out/gradle.log"; stop "Robolectric's Android jar could not be downloaded."; }
 tail -1 "$out/gradle.log"
 echo "Build and SDK preparation: $SECONDS s"
 capture=$SECONDS
-(cd "$dir" && "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+(cd "$dir" && python3 "$perf" measure "$out" capture "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+  CAPTURE_MODE="${CAPTURE_MODE:-full}" \
   HOME="$work/home" TMPDIR="$work/home" OUT="$work" SIZES="${sizes[*]}" \
   "${runner[@]}" "$java_bin" -Xmx2g -Djava.awt.headless=true -Duser.home="$work/home" -Djava.io.tmpdir="$work/home" \
   -Drobolectric.dependency.dir="$work/sdk" -Droborazzi.test.record=true \
@@ -110,5 +115,6 @@ capture=$SECONDS
     stop "Offline Android capture failed. See capture.log for the JUnit result."
   }
 echo "Offline capture: $((SECONDS - capture)) s"
-python3 "$here/../pack.py" "$work" "$PWD" "$started" --android || exit 1
+python3 "$perf" measure "$out" package python3 "$here/../pack.py" "$work" "$PWD" "$started" --android || exit 1
 cp "$work/report.json" "$work/gallery.zip" "$out/" || exit 1
+python3 "$perf" finish "$out" "$started" "$workers"

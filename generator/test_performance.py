@@ -1,0 +1,88 @@
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from performance import budget, finish
+from reuse import digest, fingerprint, restore, store
+
+
+class PerformanceTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.repo = root / 'repo'
+        self.app = self.repo / 'app'
+        self.app.mkdir(parents=True)
+        self.generator = root / 'generator'
+        self.generator.mkdir()
+        (root / 'action.yml').write_text('action')
+        self.out = root / 'out'
+        self.out.mkdir()
+        self.cache = root / 'cache'
+        self.hit = root / 'hit'
+
+    def key(self, sdk='sdk'):
+        return fingerprint(self.app, self.repo, [sdk], self.out / 'fixtures.json', self.generator)
+
+    def test_worker_limits(self):
+        self.assertEqual(budget(12, 4, 16 << 20, 0), 4)
+        self.assertEqual(budget(8, 8, 4 << 20, 1 << 20), 3)
+        self.assertEqual(budget(2, 8, 16 << 20, 512 << 10), 2)
+        self.assertEqual(budget(0, 8, 0, 0), 1)
+
+    def test_invalidation(self):
+        self.assertNotEqual(self.key(), self.key('other-sdk'))
+        for f in (self.app / 'theme.dart', self.repo / 'shared.kt', self.app / 'gradle.properties',
+                  self.app / 'screenwalk-fixtures.json', self.out / 'fixtures.json',
+                  self.generator / 'pack.py', self.repo.parent / 'action.yml'):
+            before = self.key()
+            f.write_text('new')
+            self.assertNotEqual(before, self.key(), f)
+        for name in ('DEFINES', 'LIGHT_PREFS', 'PREFS', 'MODULE', 'SIZES', 'ROUTES'):
+            before = self.key()
+            with patch.dict(os.environ, {name: 'changed'}):
+                self.assertNotEqual(before, self.key())
+        (self.app / 'external').symlink_to(self.out)
+        self.assertIsNone(self.key())
+
+    def archive(self, partial=0, mode='full'):
+        path = self.out / 'gallery.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('gallery.json', json.dumps({'screens': [{'shots': [{'file': 'a.png'}]}]}))
+            archive.writestr('a.png', b'fixture')
+        report = dict(rendered=1, routes=1, entries=1, pictures=1, schemaVersion=1,
+                      galleryBytes=path.stat().st_size, reducedToOneSize=False, generatorSeconds=20,
+                      performance=dict(mode=mode),
+                      states=dict(full=dict(partial=partial, sharedErrors=0, verdicts={'ok': 1})))
+        (self.out / 'report.json').write_text(json.dumps(report))
+
+    def test_exact_replay_and_corruption(self):
+        self.archive()
+        self.assertTrue(store(self.out, self.cache, self.key()))
+        self.assertFalse(restore(self.hit, self.cache, self.key('changed')))
+        self.assertTrue(restore(self.hit, self.cache, self.key()))
+        self.assertEqual(digest(self.out / 'gallery.zip'), digest(self.hit / 'gallery.zip'))
+        self.assertTrue(json.loads((self.hit / 'report.json').read_text())['performance']['reused'])
+        for name in ('gallery.zip', 'report.json', 'index.json'):
+            store(self.out, self.cache, self.key())
+            (self.cache / name).write_bytes(b'broken')
+            self.assertFalse(restore(self.hit, self.cache, self.key()))
+
+    def test_partial_and_preview_are_not_cached(self):
+        self.archive(partial=1)
+        self.assertFalse(store(self.out, self.cache, self.key()))
+        self.archive(mode='preview')
+        self.assertFalse(store(self.out, self.cache, self.key()))
+
+    def test_attempt_metrics(self):
+        self.archive()
+        (self.out / 'workers.tsv').write_text('capture 1.25 300\nretry 0.4 250\nretry 0.5 350\n')
+        finish(self.out, 1, 2)
+        metrics = json.loads((self.out / 'report.json').read_text())['performance']
+        self.assertEqual(metrics['retries'], 2)
+        self.assertEqual(metrics['stages']['retry']['peakRssKiB'], 350)

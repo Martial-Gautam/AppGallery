@@ -51,6 +51,7 @@ jobs:
         with:
           app-dir: samples/${{ matrix.sample }}
           flutter-version: '3.44.9'
+          cache-dependencies: "true"
           publish: "false"
       - name: Verify the sample's tracked files are unchanged
         run: git -C samples diff --exit-code HEAD
@@ -69,6 +70,12 @@ jobs:
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
           flutter pub get --enforce-lockfile
           flutter test --no-pub test/jetnews_test.dart
+      - name: Compare a warm rebuild and incremental replay
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[benchmark]')
+        run: |
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          python3 appgallery/generator/check_performance.py "${{ matrix.sample }}" "samples/${{ matrix.sample }}" "$RUNNER_TEMP/appgallery"
+          git -C samples diff --exit-code HEAD
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -77,5 +84,6 @@ jobs:
             ${{ runner.temp }}/appgallery/gallery.zip
             ${{ runner.temp }}/appgallery/report.json
             ${{ runner.temp }}/appgallery/measurement.json
+            ${{ runner.temp }}/appgallery/benchmark.json
             ${{ runner.temp }}/appgallery/*.log
           retention-days: 7

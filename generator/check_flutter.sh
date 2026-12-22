@@ -71,3 +71,14 @@ with zipfile.ZipFile(out / 'gallery.zip') as archive:
     assert set(archive.namelist()) == files | {'gallery.json'}
     assert archive.testzip() is None
 PY
+CAPTURE_MODE=preview PARALLEL=2 SIZES='412x915x1 360x640x1' TAP_SECONDS=5 "$here/make.sh" "$work/app" "$work/preview"
+python3 - "$work/preview" <<'PY'
+import json, pathlib, sys, zipfile
+out = pathlib.Path(sys.argv[1])
+report = json.loads((out / 'report.json').read_text())
+assert report['performance']['mode'] == 'preview' and set(report['states']) == {'full'}
+assert report['rendered'] == 2 and report['pictures'] == 3
+with zipfile.ZipFile(out / 'gallery.zip') as archive:
+    for screen in json.loads(archive.read('gallery.json'))['screens']:
+        assert [(s['state'], s['width']) for s in screen['shots']] == [('Full', 412)]
+PY

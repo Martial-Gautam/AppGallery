@@ -419,7 +419,8 @@ class Gallery {
         page("/")
         val stacks = backStacks()
         if (stacks.isNotEmpty()) navigation3(stacks) else composeRoutes()
-        if (empty) {
+        if (!empty) File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
+        if (empty || System.getenv("CAPTURE_MODE") == "preview") {
             for ((route, record) in pages) {
                 record.put("done", true)
                 savePage(route)
@@ -427,7 +428,6 @@ class Gallery {
             scenario.close()
             return
         }
-        File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
         val home = pages.getValue("/").getJSONArray("shots")
         scenario.close()
         var fresh = true
