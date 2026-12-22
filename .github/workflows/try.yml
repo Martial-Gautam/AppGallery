@@ -31,7 +31,7 @@ jobs:
           bash android/check_detect.sh
           python3 make_fixtures.py
           python3 pack.py
-          python3 -m unittest test_capture test_release_gate test_performance test_scenarios
+          python3 -m unittest test_capture test_release_gate test_performance test_scenarios test_ci
           python3 sections.py
           python3 openers.py
       - uses: actions/checkout@v7
@@ -48,13 +48,14 @@ jobs:
           done
       - id: gallery
         uses: ./appgallery
-        with: { app-dir: app/app, publish: "false", fault-start: after-login, scenarios: "true" }
+        with: { app-dir: app/app, publish: "false", fault-start: after-login, scenarios: "true", cache-dependencies: "true" }
       - name: Check Flutter capture and archive compatibility
         run: SCREENWALK_SCENARIOS=false bash appgallery/generator/check_flutter.sh
       - name: Check Wardline coverage, ZIP and generator time
         run: |
           python3 appgallery/generator/release_gate.py Wardline app "$RUNNER_TEMP/appgallery" \
             --attempt "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 appgallery/generator/compare_gallery.py Wardline "$RUNNER_TEMP/appgallery"
       - name: Verify ZIP import, repository links and pinned setup
         working-directory: appgallery
         env:
@@ -62,9 +63,9 @@ jobs:
         run: |
           test -s "$RELEASE_GALLERY"
           # Wardline selects its own SDK. The viewer lockfile targets 3.44.9.
-          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/viewer-flutter"
+          bash generator/setup.sh flutter 3.44.9 "$RUNNER_TEMP/viewer-flutter"
           export PATH="$RUNNER_TEMP/viewer-flutter/bin:$PATH"
-          flutter pub get --enforce-lockfile
+          bash generator/setup.sh pub --enforce-lockfile
           flutter test --no-pub
       - name: Compare a warm rebuild and incremental replay
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[benchmark]')
@@ -78,6 +79,7 @@ jobs:
             ${{ runner.temp }}/appgallery/report.json
             ${{ runner.temp }}/appgallery/measurement.json
             ${{ runner.temp }}/appgallery/benchmark.json
+            ${{ runner.temp }}/appgallery/comparison.json
             ${{ runner.temp }}/appgallery/*.log
             ${{ runner.temp }}/appgallery/*/*.log
             ${{ runner.temp }}/appgallery/*/*.json

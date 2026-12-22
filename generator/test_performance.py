@@ -91,8 +91,11 @@ class PerformanceTests(unittest.TestCase):
     def test_attempt_metrics(self):
         self.archive()
         (self.out / 'workers.tsv').write_text('capture 1.25 300\nretry-role 0.4 250\nretry-resume 0.5 350\n')
+        with (self.out / 'workers.tsv').open('a') as stream:
+            stream.write('elapsed-full 2 0\nelapsed-full 3 0\nelapsed-compression 1 0\n')
         finish(self.out, 1, 2)
         metrics = json.loads((self.out / 'report.json').read_text())['performance']
+        self.assertEqual(metrics['elapsedSeconds'], {'full': 5, 'compression': 1})
         self.assertEqual(metrics['retries'], 2)
         self.assertEqual(metrics['retryReasons'], {'role': 1, 'resume': 1})
         self.assertEqual(metrics['stages']['retry']['peakRssKiB'], 350)

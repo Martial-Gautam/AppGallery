@@ -42,7 +42,7 @@ inputs:
     description: "Flutter only. Use after-login to simulate error, offline and loading after sign-in on protected routes. Default startup tests cold launch."
     default: startup
   cache-dependencies:
-    description: Cache Android Gradle wrapper, downloaded modules and Robolectric SDK jars in GitHub Actions.
+    description: Cache Android dependency downloads or public pub.dev packages on trusted GitHub runners.
     default: "false"
   publish:
     description: 'Save the gallery on this repo''s "appgallery" branch. Needs "contents: write".'
@@ -71,7 +71,7 @@ runs:
         VERSION: ${{ inputs.flutter-version }}
       run: |
         # Emoji and other scripts need fonts; apps with a local database need SQLite.
-        sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji libsqlite3-dev pngquant >/dev/null 2>&1 || echo "::warning::some fonts could not be installed"
+        bash "$GITHUB_ACTION_PATH/generator/setup.sh" packages
         if [ ! -f pubspec.yaml ]; then
           [ -f screenwalk-fixtures.json ] || exit 0
           command -v dart >/dev/null && exit 0
@@ -82,7 +82,7 @@ runs:
         [ -n "$VERSION" ] || VERSION=$(cat .fvmrc "$root/.fvmrc" 2>/dev/null | grep -oE "$number" | head -1 || true)
         [ -n "$VERSION" ] || VERSION=$(grep -rhiE 'flutter.version: ' "$root/.github/workflows" | grep -oE "$number" | sort -V | tail -1 || true)
         echo "Flutter ${VERSION:-stable}"
-        git clone -q --depth 1 -b "${VERSION:-stable}" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        bash "$GITHUB_ACTION_PATH/generator/setup.sh" flutter "${VERSION:-stable}" "$RUNNER_TEMP/flutter"
         echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
 
     # On its own, so GitHub's token is never near the step that builds the app.
@@ -124,7 +124,7 @@ runs:
           *) echo "::error::Unknown capture-mode. Use full, preview or incremental."; exit 1 ;;
         esac
         if [ "$HAS_MODEL" = true ]; then CAPTURE_MODE=full; fi
-        if [ "$CAPTURE_MODE" = incremental ] || { [ "$CACHE_DEPS" = true ] && [ ! -f pubspec.yaml ]; }; then
+        if [ "$CAPTURE_MODE" = incremental ] || [ "$CACHE_DEPS" = true ]; then
           python3 "$GITHUB_ACTION_PATH/generator/reuse.py" keys "$CAPTURE_OUT" >>"$GITHUB_OUTPUT"
         fi
 
@@ -133,12 +133,24 @@ runs:
       if: inputs.cache-dependencies == 'true' && steps.keys.outputs.deps != ''
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
-        key: screenwalk-android-v2-${{ steps.keys.outputs.deps }}
+        key: screenwalk-android-v3-${{ steps.keys.outputs.family }}-${{ steps.keys.outputs.deps }}
+        restore-keys: screenwalk-android-v3-${{ steps.keys.outputs.family }}-
         path: |
           ~/.gradle/wrapper/dists
           ~/.gradle/caches/modules-2/files-2.1
           ~/.gradle/caches/modules-2/metadata-2.*
           ~/.m2/repository/org/robolectric/android-all-instrumented
+
+    - name: Cache public Flutter downloads
+      id: pub
+      if: inputs.cache-dependencies == 'true' && steps.keys.outputs.pub != ''
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        key: screenwalk-pub-v1-${{ steps.keys.outputs.family }}-${{ steps.keys.outputs.pub }}
+        restore-keys: screenwalk-pub-v1-${{ steps.keys.outputs.family }}-
+        path: |
+          ~/.pub-cache/hosted/pub.dev
+          ~/.pub-cache/hosted-hashes/pub.dev
 
     - name: Cache completed gallery
       if: steps.keys.outputs.reuse != ''
@@ -165,7 +177,7 @@ runs:
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}
         FAULT_START: ${{ inputs.fault-start }}
         CAPTURE_OUT: ${{ steps.output.outputs.dir }}
-        DEPENDENCY_CACHE: ${{ steps.downloads.outputs.cache-hit == 'true' && 'hit' || steps.downloads.outcome == 'success' && 'miss' || 'unmanaged' }}
+        DEPENDENCY_CACHE: ${{ (steps.downloads.outputs.cache-hit == 'true' || steps.pub.outputs.cache-hit == 'true') && 'hit' || (steps.downloads.outcome == 'success' || steps.pub.outcome == 'success') && 'miss' || 'unmanaged' }}
       run: |
         out=$CAPTURE_OUT
         make=generator/make.sh; [ -f pubspec.yaml ] || make=generator/android/make.sh

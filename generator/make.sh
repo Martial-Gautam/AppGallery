@@ -53,9 +53,9 @@ root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 MIGRATIONS=$(find "$root" -type d -path '*supabase/migrations' -not -path '*/node_modules/*' -not -path '*/build/*' | head -1); export MIGRATIONS
 echo "app: $APP, database: ${MIGRATIONS:-none found}"
 
-python3 "$PERF" measure "$out" dependencies flutter pub get >"$out/pub.log" 2>&1 || { tail -20 "$out/pub.log"; stop "flutter pub get failed"; }
+python3 "$PERF" measure "$out" dependencies bash "$here/setup.sh" pub >"$out/pub.log" 2>&1 || { tail -20 "$out/pub.log"; stop "flutter pub get failed"; }
 sdk=$(flutter --version --machine 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["flutterRoot"])')
-flutter precache --linux >/dev/null 2>&1
+python3 "$PERF" measure "$out" precache timeout -k 10s 5m flutter precache --linux >"$out/precache.log" 2>&1 || echo "::warning::Linux precache incomplete"
 export FONTS=$sdk/bin/cache/artifacts/material_fonts TESTER=$sdk/bin/cache/artifacts/engine/linux-x64/flutter_tester
 # In a pub workspace these two are kept at the top.
 up() { local d=$PWD; until [ -e "$d/$1" ] || [ "$d" = / ]; do d=$(dirname "$d"); done; echo "$d/$1"; }
@@ -236,7 +236,7 @@ export -f page visit
 given=" $(tr '\n=' '  ' <<<"${DEFINES:-}") "
 flags=$(grep -rhzoE "bool\.fromEnvironment\(\s*'[A-Za-z0-9_]+'" lib | tr '\0' '\n' | grep -oE "'[^']+'" | tr -d "'" | sort -u | while read -r f; do [[ $given == *" $f "* ]] || echo "$f"; done)
 build() {
-  python3 "$PERF" measure "$out" build flutter build bundle "${defines[@]}" $([ $# = 0 ] || printf -- '--dart-define=%s=true ' "$@") --debug --target-platform linux-x64 \
+  python3 "$PERF" measure "$out" build flutter build bundle --no-pub "${defines[@]}" $([ $# = 0 ] || printf -- '--dart-define=%s=true ' "$@") --debug --target-platform linux-x64 \
     -t "$t/gallery_test.dart" >"$out/build.log" 2>&1 || return 1
 }
 broken() { grep -m 20 -A 2 "Error" "$out/build.log"; stop "the app did not compile"; }
@@ -264,6 +264,7 @@ run() { # run <folder> <state>, with VIEWS and THEME set
   PARALLEL=$(python3 "$PERF" workers "$out" "$PARALLEL") || stop "Could not update capture parallelism."
   while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/${LIST:-paths.txt}" |
     SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -0 -P "$PARALLEL" -n 3 bash -c 'visit "$0" "$1" "$2"'
+  printf '%s\t%d\t0\n' "elapsed-$1${LIST:+-openers}" "$((SECONDS - from))" >>"$out/workers.tsv"
   echo "$1${LIST:+, straight from the code}: $((SECONDS - from)) s"
   [ "$(date +%s)" -lt "$END" ] || echo "::warning::Out of time: $1 has only the pages made so far. Give fewer sizes in 'sizes' for a whole gallery."
 }
@@ -304,6 +305,8 @@ if [ "${CAPTURE_MODE:-full}" != preview ]; then
   [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 fi
 # Fewer colours, same look: about a third of the size.
+compress_start=$SECONDS
 command -v pngquant >/dev/null && find "$out" -name '*.png' -print0 | xargs -0 -P "$PARALLEL" -n 20 pngquant --ext .png --force --skip-if-larger --quality 75-100 2>/dev/null
+printf 'elapsed-compression\t%d\t0\n' "$((SECONDS - compress_start))" >>"$out/workers.tsv"
 python3 "$PERF" measure "$out" package python3 "$here/pack.py" "$out" "$PWD" "$started" || exit 1
 python3 "$PERF" finish "$out" "$started" "$PARALLEL"

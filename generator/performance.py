@@ -60,7 +60,12 @@ def finish(out, started, parallel):
     data = json.loads(report.read_text())
     stages = {}
     reasons = {}
+    elapsed = {}
     for name, seconds, rss in samples(out):
+        if name.startswith('elapsed-'):
+            key = name.removeprefix('elapsed-')
+            elapsed[key] = elapsed.get(key, 0) + seconds
+            continue
         if name.startswith('retry-'):
             reason = name.removeprefix('retry-')
             reasons[reason] = reasons.get(reason, 0) + 1
@@ -72,7 +77,7 @@ def finish(out, started, parallel):
     data['generatorSeconds'] = max(1, int(time.time()) - started)
     data['performance'] = dict(mode=os.getenv('CAPTURE_MODE', 'full'), reused=False,
         dependencyCache=os.getenv('DEPENDENCY_CACHE', 'unmanaged'), parallel=parallel,
-        retries=stages.get('retry', {}).get('calls', 0), retryReasons=reasons, stages=stages)
+        retries=stages.get('retry', {}).get('calls', 0), retryReasons=reasons, stages=stages, elapsedSeconds=elapsed)
     report.write_text(json.dumps(data, indent=2) + '\n')
     print('Performance:', json.dumps(data['performance']))
 

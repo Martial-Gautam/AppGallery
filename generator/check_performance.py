@@ -7,6 +7,7 @@ import sys
 import tempfile
 import zipfile
 
+from compare_gallery import verify as compare_gallery
 from release_gate import check_archive, check_report, require
 from reuse import ROOT, digest, fingerprint, restore, store, toolchain
 
@@ -24,6 +25,8 @@ def verify(sample, app, cold):
         warm, cache, hit = (Path(tmp) / name for name in ('warm', 'cache', 'hit'))
         subprocess.run([capture, app, warm], check=True)
         results = {}
+        comparison = compare_gallery(sample, warm)
+        results['warmChangedPictures'] = len(comparison['changed'])
         for name, directory in [('initial', cold), ('warm', warm)]:
             report = json.loads((directory / 'report.json').read_text())
             check_report(report, baseline)

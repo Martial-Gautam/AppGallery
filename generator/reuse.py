@@ -64,7 +64,9 @@ def toolchain(android):
         sdk = Path(os.getenv('ANDROID_HOME') or os.getenv('ANDROID_SDK_ROOT') or '/nonexistent')
         tools.append(sorted(str(p.relative_to(sdk)) for group in ('platforms', 'build-tools') for p in (sdk / group).glob('*')))
     else:
-        info = json.loads(subprocess.check_output(['flutter', '--version', '--machine'], text=True))
+        # First launch can bootstrap Dart. Keep that progress out of the JSON.
+        subprocess.run(['flutter', '--version'], stdout=sys.stderr, check=True, timeout=300)
+        info = json.loads(subprocess.check_output(['flutter', '--version', '--machine'], text=True, timeout=60))
         tools.append([info.get(k) for k in ('frameworkRevision', 'engineRevision', 'dartSdkVersion')])
         tools.append(subprocess.check_output(['pngquant', '--version'], text=True) if shutil.which('pngquant') else '')
     return tools
@@ -82,13 +84,25 @@ def dependency_key(repo, tools):
     return deps.hexdigest()
 
 
+def pub_key(repo):
+    deps = hashlib.sha256()
+    for path in sorted(repo.rglob('pubspec*')):
+        if path.name in ('pubspec.yaml', 'pubspec.lock', 'pubspec_overrides.yaml') and path.is_file():
+            deps.update(json.dumps([str(path.relative_to(repo)), digest(path)]).encode())
+    return deps.hexdigest()
+
+
 def keys(out):
     app = Path.cwd()
     android = not (app / 'pubspec.yaml').is_file()
     repo = Path(subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip())
     tools = toolchain(android)
-    if android:
-        print('deps=' + dependency_key(repo, tools))
+    if os.getenv('CACHE_DEPS') == 'true':
+        print('family=' + hashlib.sha256(json.dumps(tools).encode()).hexdigest())
+        if android:
+            print('deps=' + dependency_key(repo, tools))
+        elif not os.getenv('PUB_CACHE') and not os.getenv('PUB_HOSTED_URL'):
+            print('pub=' + pub_key(repo))
     if os.getenv('CAPTURE_MODE') == 'incremental':
         if android and (app / 'screenwalk-fixtures.json').is_file():
             tools.append(subprocess.check_output(['dart', '--version'], text=True).strip().splitlines()[-1])

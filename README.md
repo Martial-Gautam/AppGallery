@@ -85,6 +85,27 @@ Start with `publish: "false"` and inspect the ZIP before enabling publication.
 Missing files, broken scenario builds and missing required captures fail the
 run before publication. Scenario input changes invalidate incremental reuse.
 
+### CI performance and regression checks
+
+Set `cache-dependencies: "true"` on trusted runners to reuse Gradle and
+Robolectric downloads or packages from the default public pub.dev cache.
+Keep private dependencies out of shared caches. Custom Dart package hosts
+and cache locations skip the Flutter cache. A matching toolchain can restore
+earlier downloads when lockfiles change. Normal dependency resolution still
+runs. This option is independent of incremental gallery reuse.
+
+The reference workflows compare every screenshot with the Phase 10
+fixtures from commit `4e05fb7`. Missing files, changed dimensions or variant
+mappings, and Android PNG changes fail CI. Wardline displays the current
+time, so review its changed PNG list in `comparison.json`. These checks
+apply only to the six pinned samples.
+
+Dispatch either reference workflow or include `[benchmark]` in a push
+commit message to compare the initial capture with a warm rebuild and
+verified ZIP replay. Inspect `benchmark.json` for measurements. Flutter's
+`elapsedSeconds` measures wall time by state and compression. Parallel
+worker times overlap, so their sum can exceed the elapsed time.
+
 ## How it works
 
 Dependency resolution and compilation follow the project's normal Flutter build
