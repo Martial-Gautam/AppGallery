@@ -80,9 +80,44 @@ class Gallery {
         Files.move(tmp.toPath(), toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
+    // Coil 2 decodes on worker threads outside Compose's idle tracking.
+    // Wait only for active painters, then advance the virtual fade-in clock.
+    private val painterState by lazy {
+        runCatching { Class.forName("coil.compose.AsyncImagePainter").getMethod("getState") }.getOrNull()
+    }
+
+    private fun settleImages() {
+        val getter = painterState ?: return
+        val painters = remembered().filter { getter.declaringClass.isInstance(it) }
+        if (painters.isEmpty()) return
+        val end = System.nanoTime() + 3_000_000_000L
+        fun pending() = painters.count {
+            getter.invoke(it)?.javaClass?.simpleName == "Loading"
+        }
+        while (pending() > 0 && System.nanoTime() < end) {
+            Thread.sleep(80)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            compose.waitForIdle()
+        }
+        // Coil starts its crossfade on the first draw and measures Android
+        // uptime. Advancing only Compose's frame clock leaves a blank image.
+        scenario.onActivity { activity ->
+            val root = activity.window.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                root.draw(android.graphics.Canvas(bitmap))
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        compose.waitForIdle()
+    }
+
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     private fun shot(view: String = sizes.first()): JSONObject {
         settle()
+        settleImages()
         check(compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
             "Screen still loading after five seconds"
         }
@@ -242,7 +277,7 @@ class Gallery {
 
     private fun restart() {
         scenario.close()
-        scenario = ActivityScenario.launch(intent)
+        setView(sizes.first(), false, fresh = true)
         settle()
     }
 
@@ -380,7 +415,7 @@ class Gallery {
         val metadata = JSONObject()
             .put("name", context.applicationInfo.loadLabel(context.packageManager).toString())
             .put("version", info.versionName.orEmpty())
-        launchView(sizes.first(), false)
+        setView(sizes.first(), false, fresh = true)
         page("/")
         val stacks = backStacks()
         if (stacks.isNotEmpty()) navigation3(stacks) else composeRoutes()
@@ -394,13 +429,14 @@ class Gallery {
         }
         File(out, "android.json").save(metadata.put("navigation", navigation).put("missed", missed).toString())
         val home = pages.getValue("/").getJSONArray("shots")
+        scenario.close()
+        var fresh = true
         for (view in sizes.drop(1)) {
-            scenario.close()
-            launchView(view, false)
+            setView(view, false, fresh)
+            fresh = false
             home.put(shot(view))
         }
-        scenario.close()
-        launchView(sizes.first(), true)
+        setView(sizes.first(), true, fresh)
         home.put(shot())
         for ((route, record) in pages) {
             record.put("done", true)
@@ -410,13 +446,16 @@ class Gallery {
         log("${pages.size} pages, $shots pictures")
     }
 
-    // Configure before launch. Recreating a live activity mid-decode can
-    // cancel image requests even after Compose reports stable text.
-    private fun launchView(view: String, dark: Boolean) {
+    // Preserve activity state across size changes unless recreation would
+    // interrupt Coil's background decoders. Configure those views before launch.
+    private fun setView(view: String, dark: Boolean, fresh: Boolean) {
+        val asyncImages = painterState != null
+        if (fresh && !asyncImages) scenario = ActivityScenario.launch(intent)
+        if (!fresh && asyncImages) scenario.close()
         val (w, h, scale) = view.split("x")
         val night = if (dark) "night" else "notnight"
         RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-$night-xhdpi")
         RuntimeEnvironment.setFontScale(scale.toFloat())
-        scenario = ActivityScenario.launch(intent)
+        if (asyncImages) scenario = ActivityScenario.launch(intent) else scenario.recreate()
     }
 }

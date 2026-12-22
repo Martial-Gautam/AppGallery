@@ -142,7 +142,9 @@ void main() {
               reason: 'Missing Chips thumbnail',
             );
           }
-          if (sample == 'JetNews' && shot == small) {
+          if (sample == 'JetNews' &&
+              (shot == small ||
+                  (home.shots.contains(shot) && shot.look.width == 915))) {
             // The pinned fixture's story artwork has a broad palette. A toolbar
             // with a spinner decoded correctly but had only 11 sampled colors.
             final pixels = (await image.toByteData())!;
