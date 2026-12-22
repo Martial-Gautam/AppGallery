@@ -123,7 +123,10 @@ class Gallery {
         }
         val file = File(records, "shot-${++shots}.png")
         captureScreenRoboImage(file.path)
-        val image = checkNotNull(BitmapFactory.decodeFile(file.path)) { "Failed to decode capture" }
+        // Robolectric's decodeFile can require reflective access to JDK file
+        // descriptors. Let Kotlin read the file and decode only the PNG bytes.
+        val png = file.readBytes()
+        val image = checkNotNull(BitmapFactory.decodeByteArray(png, 0, png.size)) { "Failed to decode capture" }
         val colors = mutableSetOf<Int>()
         var light = 0L
         var count = 0
@@ -444,10 +447,30 @@ class Gallery {
         }
     }
 
+    // Robolectric may skip the AndroidX Startup provider. Respect apps with a
+    // custom Configuration.Provider and avoid a compile-time Work dependency.
+    private fun ensureWorkManager(context: android.content.Context) {
+        val manager = try {
+            Class.forName("androidx.work.WorkManager")
+        } catch (_: ClassNotFoundException) {
+            return
+        }
+        val contextType = android.content.Context::class.java
+        try {
+            manager.getMethod("getInstance", contextType).invoke(null, context)
+        } catch (error: java.lang.reflect.InvocationTargetException) {
+            if (error.cause !is IllegalStateException ||
+                error.cause?.message?.contains("WorkManager is not initialized") != true) throw error
+            val initializer = Class.forName("androidx.work.WorkManagerInitializer")
+            initializer.getMethod("create", contextType).invoke(initializer.getConstructor().newInstance(), context)
+        }
+    }
+
     @Test fun gallery() {
         log("test started")
         isDebugInspectorInfoEnabled = true
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        if (System.getenv("NAVIGATION") == "Compose tabs") ensureWorkManager(context)
         intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val metadata = JSONObject()
