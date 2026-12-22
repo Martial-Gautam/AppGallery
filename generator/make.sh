@@ -27,6 +27,8 @@ fi
 export PREFS
 stop() { echo "::error::$*"; exit 1; }
 export FAULT_START=${FAULT_START:-startup}
+export ASSET_WAIT_MS=${ASSET_WAIT_MS:-60}
+[[ $ASSET_WAIT_MS =~ ^([1-5][0-9]|60)$ ]] || stop "asset-wait-ms must be an integer from 10 to 60."
 [[ $FAULT_START == startup || $FAULT_START == after-login ]] || stop "fault-start must be startup or after-login."
 # ponytail: a fixed 70 minutes, so the gallery is saved within the 90 the
 # connect page's workflow allows; a setting when someone needs longer.
@@ -161,7 +163,7 @@ page() { # page <state> <route> <name> <seconds>
   python3 "$PERF" measure "$OUT" "${attempt:-discovery}" $ALONE timeout -k 3 "$4" env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
     MIGRATIONS="$MIGRATIONS" FIXTURES="$FIXTURES" OUT="$OUT" APP_NAME="$APP_NAME" FONTS="$FONTS" SESSIONS="$SESSIONS" \
     FLUTTER_TEST=true UNIT_TEST_ASSETS="$UNIT_TEST_ASSETS" PREFS="$PREFS" VIEWS="${VIEWS:-412x915x1}" THEME="${THEME:-}" \
-    TAP_SECONDS="${TAP_SECONDS:-0}" ${LATE:+LATE=1} ROLE="${ROLE:-}" \
+    TAP_SECONDS="${TAP_SECONDS:-0}" ASSET_WAIT_MS="$ASSET_WAIT_MS" ${LATE:+LATE=1} ROLE="${ROLE:-}" \
     HOME=$h XDG_DATA_HOME=$h XDG_CONFIG_HOME=$h XDG_CACHE_HOME=$h TMPDIR=$h MODE="$1" ONLY="$2" NAME="$3" "$TESTER" --disable-vm-service --enable-checked-mode \
     --enable-software-rendering --skia-deterministic-rendering --non-interactive \
     --packages="$PACKAGES" \
@@ -262,7 +264,11 @@ sizes=${SIZES:-"412x915x1 360x640x1 800x1280x1 915x412x1 412x915x2"}; base=${siz
 run() { # run <folder> <state>, with VIEWS and THEME set
   local from=$SECONDS
   PARALLEL=$(python3 "$PERF" workers "$out" "$PARALLEL") || stop "Could not update capture parallelism."
-  while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$out/${LIST:-paths.txt}" |
+  local queue=$out/${LIST:-paths.txt}
+  if [[ $1 != full && $1 != signedOut && $PARALLEL -gt 1 ]]; then
+    python3 "$here/capture_queue.py" order "$out" "${LIST:-paths.txt}" >"$out/queue.txt" && queue=$out/queue.txt
+  fi
+  while IFS= read -r p || [ -n "$p" ]; do printf '%s\0' "$1" "$2" "$p"; done <"$queue" |
     SECONDS_EACH=$((${TAP_SECONDS:-0} * 2 + 40)) xargs -0 -P "$PARALLEL" -n 3 bash -c 'visit "$0" "$1" "$2"'
   printf '%s\t%d\t0\n' "elapsed-$1${LIST:+-openers}" "$((SECONDS - from))" >>"$out/workers.tsv"
   echo "$1${LIST:+, straight from the code}: $((SECONDS - from)) s"
@@ -306,7 +312,10 @@ if [ "${CAPTURE_MODE:-full}" != preview ]; then
 fi
 # Fewer colours, same look: about a third of the size.
 compress_start=$SECONDS
-command -v pngquant >/dev/null && find "$out" -name '*.png' -print0 | xargs -0 -P "$PARALLEL" -n 20 pngquant --ext .png --force --skip-if-larger --quality 75-100 2>/dev/null
+rm -f "$out/compression.json"
+if command -v pngquant >/dev/null; then
+  python3 "$here/capture_queue.py" compress "$out" "$PARALLEL" || stop "Could not process capture images."
+fi
 printf 'elapsed-compression\t%d\t0\n' "$((SECONDS - compress_start))" >>"$out/workers.tsv"
 python3 "$PERF" measure "$out" package python3 "$here/pack.py" "$out" "$PWD" "$started" || exit 1
 python3 "$PERF" finish "$out" "$started" "$PARALLEL"

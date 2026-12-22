@@ -38,6 +38,9 @@ inputs:
   scenarios:
     description: "Compile trusted .screenwalk scenario files during full and incremental capture."
     default: "false"
+  asset-wait-ms:
+    description: "Flutter only. Wall-clock delay per asset poll (10–60 ms). Keep 60 for apps with asynchronous content."
+    default: "60"
   fault-start:
     description: "Flutter only. Use after-login to simulate error, offline and loading after sign-in on protected routes. Default startup tests cold launch."
     default: startup
@@ -113,6 +116,7 @@ runs:
         SIZES: ${{ inputs.sizes }}
         MODULE: ${{ inputs.module }}
         CACHE_DEPS: ${{ inputs.cache-dependencies }}
+        ASSET_WAIT_MS: ${{ inputs.asset-wait-ms }}
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}
         FAULT_START: ${{ inputs.fault-start }}
         HAS_MODEL: ${{ inputs.llm-key != '' }}
@@ -174,6 +178,7 @@ runs:
         MODULE: ${{ inputs.module }}
         CAPTURE_MODE: ${{ inputs.capture-mode }}
         REUSE_KEY: ${{ steps.keys.outputs.reuse }}
+        ASSET_WAIT_MS: ${{ inputs.asset-wait-ms }}
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}
         FAULT_START: ${{ inputs.fault-start }}
         CAPTURE_OUT: ${{ steps.output.outputs.dir }}

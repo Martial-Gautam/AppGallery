@@ -316,10 +316,11 @@ Future<void> loadFonts(List<String> roboto) async {
     }
     await loader.load();
   }
+  final bytes = [for (final p in roboto) File(p).readAsBytesSync().buffer.asByteData()];
   for (final family in ['Roboto', 'FlutterTest', 'Ahem']) {
     final loader = FontLoader(family);
-    for (final p in roboto) {
-      loader.addFont(Future.value(File(p).readAsBytesSync().buffer.asByteData()));
+    for (final data in bytes) {
+      loader.addFont(Future.value(data));
     }
     await loader.load();
   }

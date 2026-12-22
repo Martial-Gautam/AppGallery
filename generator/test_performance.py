@@ -52,7 +52,7 @@ class PerformanceTests(unittest.TestCase):
             before = self.key()
             f.write_text('new')
             self.assertNotEqual(before, self.key(), f)
-        for name in ('DEFINES', 'LIGHT_PREFS', 'PREFS', 'MODULE', 'SIZES', 'ROUTES', 'FAULT_START', 'SCREENWALK_SCENARIOS'):
+        for name in ('DEFINES', 'LIGHT_PREFS', 'PREFS', 'MODULE', 'SIZES', 'ROUTES', 'FAULT_START', 'SCREENWALK_SCENARIOS', 'ASSET_WAIT_MS'):
             before = self.key()
             with patch.dict(os.environ, {name: 'changed'}):
                 self.assertNotEqual(before, self.key())

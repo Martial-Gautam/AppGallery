@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'android/fixtures.dart' as fixtures;
 import 'schema.dart';
+import 'schema.dart' as parser show main;
 import 'world.dart';
 
 void check(bool ok, String message) {
@@ -12,6 +13,33 @@ void check(bool ok, String message) {
 Future<void> main() async {
   final root = File.fromUri(Platform.script).parent.path;
   final app = '$root/android/fixture';
+  final temp = Directory.systemTemp.createTempSync('schema-');
+  try {
+    final source = File('${temp.path}/migration.sql');
+    source.writeAsStringSync("""
+create table profiles(id uuid primary key, tags jsonb default '[]', role text not null);
+create function summary() returns table(id uuid, label text) stable as \$\$ select 1 \$\$ language sql;
+""");
+    final snapshot = File('${temp.path}/schema.json');
+    parser.main([temp.path, '--json', snapshot.path]);
+    final saved = snapshot.readAsStringSync();
+    snapshot.writeAsStringSync('{');
+    check(
+      Schema.prepared(snapshot.path, temp.path).tables.containsKey('profiles'),
+      'invalid metadata falls back to migrations',
+    );
+    source.deleteSync();
+    snapshot.writeAsStringSync(saved);
+    final parsed = Schema.prepared(snapshot.path, temp.path);
+    check(parsed.account == 'profiles', 'prepared account');
+    check(parsed.jsonLists.contains('profiles.tags'), 'prepared JSON array');
+    check(parsed.required['profiles']!.contains('role'), 'prepared columns');
+    check(parsed.reads.contains('summary'), 'prepared read function');
+    final columns = parsed.functions['summary']!.$2 as Map<String, String>;
+    check(columns['label'] == 'text', 'prepared table function');
+  } finally {
+    temp.deleteSync(recursive: true);
+  }
   World load() => World.capture(
     Schema.load('$app/supabase/migrations'),
     '$app/screenwalk-fixtures.json',

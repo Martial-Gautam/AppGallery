@@ -25,6 +25,37 @@ class Schema {
   bool isPerson(String table, String c) =>
       const {'users', 'profiles'}.contains(refs['$table.$c']) || refs['$table.$c'] == account && account != null;
 
+  /// Reuse the SQL parser's output, never the mutable state of another visit.
+  static Schema prepared(String path, String? migrations) {
+    if (migrations == null || migrations.isEmpty) return Schema();
+    try {
+      final data = jsonDecode(File(path).readAsStringSync()) as Map;
+      if (data['schemaVersion'] == 1) {
+        final s = Schema();
+        (data['tables'] as Map).forEach((table, cols) => s.tables[table] = Map<String, String>.from(cols));
+        (data['required'] as Map).forEach((key, fields) => s.required[key] = Set<String>.from(fields));
+        (data['allowed'] as Map).forEach((key, values) => s.allowed[key] = List<String>.from(values));
+        (data['functions'] as Map).forEach((key, pair) {
+          final kind = pair[0] as String;
+          s.functions[key] = (kind, kind == 'table' ? Map<String, String>.from(pair[1]) : pair[1] as String);
+        });
+        s.jsonLists.addAll(List<String>.from(data['jsonLists']));
+        s.reads.addAll(List<String>.from(data['reads']));
+        s.refs.addAll(Map<String, String>.from(data['refs']));
+        s.keys.addAll(Map<String, String>.from(data['keys']));
+        s.patterns.addAll(Map<String, String>.from(data['patterns']));
+        return s;
+      }
+    } on FileSystemException {
+      // Standalone harness without a prepared schema.
+    } on FormatException {
+      // Interrupted preparation.
+    } on TypeError {
+      // Incompatible metadata.
+    }
+    return Schema.load(migrations);
+  }
+
   /// An app with no migrations gets an empty schema; rows are then guessed
   /// from the columns it asks for.
   static Schema load(String? dir) {
@@ -199,12 +230,23 @@ List<String> splitTop(String s) {
 void main(List<String> a) {
   final s = Schema.load(a.first);
   if (a.length == 3 && a[1] == '--json') {
-    File(a[2]).writeAsStringSync(jsonEncode({
-      'tables': s.tables, 'allowed': s.allowed, 'reads': s.reads.toList(),
-      'required': {for (final e in s.required.entries) e.key: e.value.toList()},
-      'refs': s.refs, 'keys': s.keys, 'patterns': s.patterns, 'account': s.account,
-      'functions': {for (final e in s.functions.entries) e.key: [e.value.$1, e.value.$2]},
-    }));
+    File(a[2]).writeAsStringSync(
+      jsonEncode({
+        'schemaVersion': 1,
+        'jsonLists': s.jsonLists.toList(),
+        'tables': s.tables,
+        'allowed': s.allowed,
+        'reads': s.reads.toList(),
+        'required': {for (final e in s.required.entries) e.key: e.value.toList()},
+        'refs': s.refs,
+        'keys': s.keys,
+        'patterns': s.patterns,
+        'account': s.account,
+        'functions': {
+          for (final e in s.functions.entries) e.key: [e.value.$1, e.value.$2],
+        },
+      }),
+    );
     return;
   }
   print('account table: ${s.account}');

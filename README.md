@@ -87,6 +87,18 @@ run before publication. Scenario input changes invalidate incremental reuse.
 
 ### CI performance and regression checks
 
+Flutter visits run in fresh processes. Each visit reads the same prepared
+database schema and gets its own app data. Later states schedule longer
+routes first using Full interaction times. Identical PNGs share compression
+work and retain separate files. See `performance.compression` in `report.json`
+when pngquant is available.
+
+For apps with local fixtures, try `asset-wait-ms: "15"` to shorten real-time
+waits between Flutter test frames. The default is 60 ms. Values from 10 to
+60 are accepted. Pending image loads keep the full delay. Other asynchronous
+content can appear late, so compare the output with default capture before
+publishing. Changing this value invalidates incremental gallery reuse.
+
 Set `cache-dependencies: "true"` on trusted runners to reuse Gradle and
 Robolectric downloads or packages from the default public pub.dev cache.
 Keep private dependencies out of shared caches. Custom Dart package hosts

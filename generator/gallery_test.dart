@@ -91,7 +91,8 @@ void main() {
 
     // LATE: the app opens well, and its trouble starts on the way to the page.
     final late = env['LATE'] != null, role = env['ROLE'] ?? '';
-    final net = FakeNet(late ? Mode.full : mode, World.capture(Schema.load(env['MIGRATIONS']), env['FIXTURES'], role.isEmpty ? null : role));
+    final schema = Schema.prepared("${env['OUT']}/schema.json", env['MIGRATIONS']);
+    final net = FakeNet(late ? Mode.full : mode, World.capture(schema, env['FIXTURES'], role.isEmpty ? null : role));
     HttpOverrides.global = net;
     IOOverrides.global = NoSockets();
     // PREFS is what the app has stored on the phone, such as its theme choice.
@@ -121,9 +122,12 @@ void main() {
     }
 
     // Files and pictures load in real time, not in the test's own.
+    final wait = int.parse(env['ASSET_WAIT_MS'] ?? '60');
     Future<void> load(int times, int frames) async {
       for (var i = 0; i < times; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        final pending = PaintingBinding.instance.imageCache.pendingImageCount > 0;
+        final delay = Duration(milliseconds: pending && wait < 60 ? 60 : wait);
+        await tester.runAsync(() => Future<void>.delayed(delay));
         await settle(frames);
       }
     }
