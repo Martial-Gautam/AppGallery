@@ -52,7 +52,7 @@ class PerformanceTests(unittest.TestCase):
             before = self.key()
             f.write_text('new')
             self.assertNotEqual(before, self.key(), f)
-        for name in ('DEFINES', 'LIGHT_PREFS', 'PREFS', 'MODULE', 'SIZES', 'ROUTES'):
+        for name in ('DEFINES', 'LIGHT_PREFS', 'PREFS', 'MODULE', 'SIZES', 'ROUTES', 'FAULT_START', 'SCREENWALK_REFERENCE'):
             before = self.key()
             with patch.dict(os.environ, {name: 'changed'}):
                 self.assertNotEqual(before, self.key())
@@ -90,8 +90,9 @@ class PerformanceTests(unittest.TestCase):
 
     def test_attempt_metrics(self):
         self.archive()
-        (self.out / 'workers.tsv').write_text('capture 1.25 300\nretry 0.4 250\nretry 0.5 350\n')
+        (self.out / 'workers.tsv').write_text('capture 1.25 300\nretry-role 0.4 250\nretry-resume 0.5 350\n')
         finish(self.out, 1, 2)
         metrics = json.loads((self.out / 'report.json').read_text())['performance']
         self.assertEqual(metrics['retries'], 2)
+        self.assertEqual(metrics['retryReasons'], {'role': 1, 'resume': 1})
         self.assertEqual(metrics['stages']['retry']['peakRssKiB'], 350)

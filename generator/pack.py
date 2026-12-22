@@ -125,7 +125,7 @@ def main(out, app, started=None, *, android=False):
                 sources = set(pop['places']) | set(pop.get('callers', []))
                 places |= sources
                 for source in sources:
-                    evidence[source].add('supplemental' if p in direct else 'interaction')
+                    evidence[source].add('synthetic-event' if pop.get('syntheticEvent') else 'supplemental' if p in direct else 'interaction')
                 # The same sheet opened from two pages is shown once.
                 identity = [pop['name'], pop['places'][:8], elsewhere(pop)[:3]]
                 if not android and (not sources or pop.get('notice')):

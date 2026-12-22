@@ -26,6 +26,8 @@ fi
 [ -n "${LIGHT_PREFS:-}" ] || LIGHT_PREFS=$PREFS
 export PREFS
 stop() { echo "::error::$*"; exit 1; }
+export FAULT_START=${FAULT_START:-startup}
+[[ $FAULT_START == startup || $FAULT_START == after-login ]] || stop "fault-start must be startup or after-login."
 # ponytail: a fixed 70 minutes, so the gallery is saved within the 90 the
 # connect page's workflow allows; a setting when someone needs longer.
 export END=$(($(date +%s) + 70 * 60))
@@ -182,17 +184,35 @@ visit() { # visit <folder> <state> <route>
   go() { # up to six goes: a page left half tapped goes on where it stopped
     for _ in 1 2 3 4 5 6; do
       page "$2" "$3" "$name" "$SECONDS_EACH" >>"$f.log" 2>&1; rc=$?
-      attempt=retry
+      attempt=retry-resume
       [ -f "$f.json" ] && grep -q '"done":false' "$f.json" && [ "$(date +%s)" -lt "$END" ] || break
     done
   }
-  go "$@"
+  local late_first=
+  if [[ $FAULT_START == after-login && $2 =~ ^(error|offline|loading)$ ]] &&
+      grep -q '"reached":true' "$OUT/full/$name.json" 2>/dev/null &&
+      grep -q '"reached":false' "$OUT/signedOut/$name.json" 2>/dev/null; then
+    late_first=yes
+    LATE=1 go "$@"
+    if ! grep -q '"reached":true' "$f.json" 2>/dev/null; then
+      rm -f "$f.json"
+      attempt=retry-startup
+      go "$@"
+    fi
+  else
+    go "$@"
+  fi
   # Turned away? Let the trouble start after the app has opened, then try as
   # someone with another role. The first answer stands if none gets in.
   if [ "$2" != signedOut ] && grep -q '"reached":false' "$f.json" 2>/dev/null; then
     cp "$f.json" "$f.first"; local r
     for r in "" $ROLES; do
-      [ -n "$r" ] || [[ $2 =~ error|offline|loading ]] || continue
+      if [ -n "$r" ]; then
+        attempt=retry-role
+      else
+        [[ -z $late_first && $2 =~ error|offline|loading ]] || continue
+        attempt=retry-late
+      fi
       rm -f "$f.json"; LATE=1 ROLE=$r go "$@"
       grep -q '"reached":true' "$f.json" 2>/dev/null && break
     done

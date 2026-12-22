@@ -44,13 +44,23 @@ void main() {
       }
       switch (sample) {
         case 'Notly':
-          expect(routes, unorderedEquals(['/', '/search', '/ask']));
+          expect(
+            routes,
+            unorderedEquals([
+              '/',
+              '/search',
+              '/ask',
+              '/library',
+              '/detail',
+              '/settings',
+            ]),
+          );
           expect(nav['destinations'], 3);
-          expect(metrics['pictures'], 8);
+          expect(metrics['pictures'], 11);
           final pictures = gallery.screens.map(
             (s) => gallery.picture(s.shots.first),
           );
-          expect(pictures.map(base64Encode).toSet(), hasLength(3));
+          expect(pictures.map(base64Encode).toSet(), hasLength(6));
         case 'JetNews':
           expect(
             routes,

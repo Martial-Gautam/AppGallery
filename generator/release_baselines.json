@@ -5,8 +5,8 @@
     "seconds": 132,
     "opened": 0,
     "total": 0,
-    "allStates": 3,
-    "ok": {"full": 3},
+    "allStates": 6,
+    "ok": {"full": 6},
     "misses": [],
     "layouts": [
       ["Full/Dark/412x915x1/en", "Full/Light/360x640x1/en", "Full/Light/412x915x1/en",
@@ -16,7 +16,10 @@
     "entries": {
       "root": ["/", "Screens", 0],
       "search": ["/search", "Screens", 1],
-      "ask": ["/ask", "Screens", 1]
+      "ask": ["/ask", "Screens", 1],
+      "library": ["/library", "Screens", 1],
+      "detail": ["/detail", "Screens", 1],
+      "settings": ["/settings", "Screens", 1]
     }
   },
   "JetNews": {
@@ -249,7 +252,7 @@
     "runner": "ubuntu-26.04-x86_64",
     "revision": "cb9f00c5416a2b7feb8543fe4dabed97a9ab2d01",
     "seconds": 577,
-    "opened": 17,
+    "opened": 19,
     "total": 19,
     "allStates": 18,
     "ok": {
@@ -261,10 +264,7 @@
       "signedOut": 1,
       "full_light": 18
     },
-    "misses": [
-      "Popups in app/shell_scaffold.dart | 44",
-      "Popups in features/scan/presentation/scan_screen.dart | 265"
-    ],
+    "misses": [],
     "layouts": [
       [
         "Empty/Dark/412x915x1/en",
@@ -471,6 +471,8 @@
       "4.ScanScreen.handleRaw__direct": ["ScanScreen.handleRaw", "Popups", 4],
       "6.ScanScreen.showUnknown__direct": ["ScanScreen.showUnknown", "Popups", 4],
       "7.ScanScreen.showSummary__direct": ["ScanScreen.showSummary", "Popups", 4],
+      "90..remoteUpdate__notice": ["remoteUpdate", "Notifications", 4],
+      "91..scanFailure__notice": ["scanFailure", "Notifications", 4],
       "2.ScanSummarySheet.ScanSummarySheet__direct": [
         "ScanSummarySheet.ScanSummarySheet",
         "Popups",

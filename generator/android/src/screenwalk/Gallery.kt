@@ -146,7 +146,7 @@ class Gallery {
             .put("errors", JSONArray()).put("errorWidgets", 0)
     }
 
-    private fun page(base: String): String {
+    internal fun page(base: String): String {
         var route = base
         var n = 1
         while (route in pages) route = "$base-${++n}"
@@ -503,6 +503,10 @@ class Gallery {
         }
         setView(sizes.first(), true, fresh)
         home.put(shot())
+        reference?.let { flow ->
+            restart()
+            flow(this)
+        }
         for ((route, record) in pages) {
             record.put("done", true)
             savePage(route)

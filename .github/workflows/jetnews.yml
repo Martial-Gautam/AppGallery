@@ -15,6 +15,8 @@ concurrency:
 jobs:
   capture:
     name: ${{ matrix.sample }}
+    env:
+      SCREENWALK_REFERENCE: ${{ matrix.sample == 'Notly' && 'notly' || '' }}
     strategy:
       fail-fast: false
       matrix:

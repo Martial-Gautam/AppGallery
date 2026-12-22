@@ -51,7 +51,7 @@ def budget(requested, cpus, free_kib, peak_kib):
 
 def workers(out, requested, android=False):
     cpus, available = capacity()
-    peak = max((rss for name, _, rss in samples(out) if name in ('discovery', 'capture', 'retry')), default=0)
+    peak = max((rss for name, _, rss in samples(out) if name in ('discovery', 'capture') or name.startswith('retry')), default=0)
     return budget(requested, cpus, available, 1024 * 1024 if android else peak)
 
 
@@ -59,7 +59,12 @@ def finish(out, started, parallel):
     report = out / 'report.json'
     data = json.loads(report.read_text())
     stages = {}
+    reasons = {}
     for name, seconds, rss in samples(out):
+        if name.startswith('retry-'):
+            reason = name.removeprefix('retry-')
+            reasons[reason] = reasons.get(reason, 0) + 1
+            name = 'retry'
         stage = stages.setdefault(name, dict(calls=0, workerSeconds=0, peakRssKiB=0))
         stage['calls'] += 1
         stage['workerSeconds'] = round(stage['workerSeconds'] + seconds, 3)
@@ -67,7 +72,7 @@ def finish(out, started, parallel):
     data['generatorSeconds'] = max(1, int(time.time()) - started)
     data['performance'] = dict(mode=os.getenv('CAPTURE_MODE', 'full'), reused=False,
         dependencyCache=os.getenv('DEPENDENCY_CACHE', 'unmanaged'), parallel=parallel,
-        retries=stages.get('retry', {}).get('calls', 0), stages=stages)
+        retries=stages.get('retry', {}).get('calls', 0), retryReasons=reasons, stages=stages)
     report.write_text(json.dumps(data, indent=2) + '\n')
     print('Performance:', json.dumps(data['performance']))
 

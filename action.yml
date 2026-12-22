@@ -35,6 +35,9 @@ inputs:
   capture-mode:
     description: "full (default), preview (one Full size, never publishes), or incremental (cache the complete gallery for matching inputs within one UTC day). Use incremental only with synthetic, cacheable data."
     default: full
+  fault-start:
+    description: "Flutter only. Use after-login to simulate error, offline and loading after sign-in on protected routes. Default startup tests cold launch."
+    default: startup
   cache-dependencies:
     description: Cache Android Gradle wrapper, downloaded modules and Robolectric SDK jars in GitHub Actions.
     default: "false"
@@ -107,6 +110,7 @@ runs:
         SIZES: ${{ inputs.sizes }}
         MODULE: ${{ inputs.module }}
         CACHE_DEPS: ${{ inputs.cache-dependencies }}
+        FAULT_START: ${{ inputs.fault-start }}
         HAS_MODEL: ${{ inputs.llm-key != '' }}
         CAPTURE_OUT: ${{ steps.output.outputs.dir }}
       run: |
@@ -153,6 +157,7 @@ runs:
         MODULE: ${{ inputs.module }}
         CAPTURE_MODE: ${{ inputs.capture-mode }}
         REUSE_KEY: ${{ steps.keys.outputs.reuse }}
+        FAULT_START: ${{ inputs.fault-start }}
         CAPTURE_OUT: ${{ steps.output.outputs.dir }}
         DEPENDENCY_CACHE: ${{ steps.downloads.outputs.cache-hit == 'true' && 'hit' || steps.downloads.outcome == 'success' && 'miss' || 'unmanaged' }}
       run: |

@@ -93,7 +93,13 @@ fi
 # pictures will use, like flutter pub get in make.sh.
 [ -x gradlew ] || stop "Screenwalk builds Android apps with the project's Gradle wrapper. Add gradlew to $PWD."
 props=(); while IFS= read -r l; do [ -n "$l" ] && props+=("-P$l"); done <<<"${DEFINES:-}"
-SCREENWALK_SRC=$here/src python3 "$perf" measure "$out" build timeout -k 15 40m ./gradlew --max-workers="$workers" --init-script "$here/screenwalk.init.gradle" "${props[@]}" "$MODULE:writeScreenwalkClasspath" >"$out/gradle.log" 2>&1 ||
+if [ "${SCREENWALK_REFERENCE:-}" = notly ]; then
+  mkdir "$work/src" && cp -R "$here/src/." "$work/src/" && cp "$here/../reference/Notly.kt" "$work/src/screenwalk/Reference.kt" || stop "Failed to prepare Notly fixture."
+  source_dir=$work/src
+else
+  source_dir=$here/src
+fi
+SCREENWALK_SRC=$source_dir python3 "$perf" measure "$out" build timeout -k 15 40m ./gradlew --max-workers="$workers" --init-script "$here/screenwalk.init.gradle" "${props[@]}" "$MODULE:writeScreenwalkClasspath" >"$out/gradle.log" 2>&1 ||
   { tail -30 "$out/gradle.log"; stop "The Gradle build of $MODULE failed. The end of its log is above."; }
 dir=${MODULE#:}; dir=${dir//://}
 classpath=$(cat "$dir/build/screenwalk.classpath") || stop "Gradle did not write the test classpath."

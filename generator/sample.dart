@@ -8,7 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'world.dart';
 
 class Opener {
-  const Opener(this.site, this.title, {this.widget = '', this.route, this.show, this.isIt, this.call});
+  const Opener(this.site, this.title, {this.widget = '', this.route, this.show, this.isIt, this.call, this.syntheticEvent = false});
+  final bool syntheticEvent;
 
   /// The line of the app that opens it, and what it is called.
   final String site, title;
@@ -28,8 +29,7 @@ final sample = Sample();
 class Sample {
   late World world;
 
-  static String _snake(String s) =>
-      s.replaceAllMapped(RegExp('(?<=[a-z0-9])[A-Z]'), (m) => '_${m[0]}').toLowerCase();
+  static String _snake(String s) => s.replaceAllMapped(RegExp('(?<=[a-z0-9])[A-Z]'), (m) => '_${m[0]}').toLowerCase();
 
   /// The second row where there is one: someone other than the account.
   Map<String, dynamic>? _row(String words) {

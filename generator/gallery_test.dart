@@ -524,10 +524,18 @@ void main() {
                 final about = _about(tester, null, inside: n);
                 about['places'] = [..._toastFrom, ...about['places'] as List<String>];
                 if (kinds.add('direct notice ${about['places']}')) {
-                  found.add({'id': 'notice', ...about, 'page': false, 'notice': true, 'shots': await shoot('${name}__notice')});
+                  found.add({
+                    'id': 'notice',
+                    ...about,
+                    'page': false,
+                    'notice': true,
+                    if (opener.syntheticEvent) 'syntheticEvent': true,
+                    'shots': await shoot('${name}__notice'),
+                  });
                   save();
                 }
                 await _quiet(tester);
+                if (_popup(tester)?.$2 == under) return null;
               }
               if (_popup(tester)?.$2 == under) throw 'its code ran and opened nothing';
             }
@@ -540,7 +548,7 @@ void main() {
               found.add({'id': 'direct', 'tap': '', ..._about(tester, top), 'shots': await shoot('${name}__direct')});
               save();
             }
-            await explore(top, 1, direct);
+            if (top != null) await explore(top, 1, direct);
           } catch (e) {
             printed.add('opening $only: $e');
           }

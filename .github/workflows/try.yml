@@ -17,6 +17,9 @@ concurrency:
 jobs:
   wardline:
     runs-on: ubuntu-26.04
+    env:
+      SCREENWALK_REFERENCE: wardline
+      FAULT_START: after-login
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +42,7 @@ jobs:
           persist-credentials: false
       - id: gallery
         uses: ./appgallery
-        with: { app-dir: app/app, publish: "false" }
+        with: { app-dir: app/app, publish: "false", fault-start: after-login }
       - name: Check Flutter capture and archive compatibility
         run: bash appgallery/generator/check_flutter.sh
       - name: Check Wardline coverage, ZIP and generator time

@@ -13,7 +13,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ('ENTRY', 'ABOUT', 'DEFINES', 'PREFS', 'LIGHT_PREFS', 'MODULE', 'SIZES',
-            'ROUTES', 'TAP_SECONDS', 'LANG', 'TZ', 'JAVA_TOOL_OPTIONS', 'GRADLE_OPTS')
+            'ROUTES', 'TAP_SECONDS', 'LANG', 'TZ', 'JAVA_TOOL_OPTIONS', 'GRADLE_OPTS',
+            'FAULT_START', 'SCREENWALK_REFERENCE')
 FILES = ('gallery.zip', 'report.json')
 
 
