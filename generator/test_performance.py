@@ -7,7 +7,7 @@ from unittest.mock import patch
 import zipfile
 
 from performance import budget, finish
-from reuse import digest, fingerprint, restore, store
+from reuse import dependency_key, digest, fingerprint, restore, store
 
 
 class PerformanceTests(unittest.TestCase):
@@ -34,6 +34,15 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(budget(8, 8, 4 << 20, 1 << 20), 3)
         self.assertEqual(budget(2, 8, 16 << 20, 512 << 10), 2)
         self.assertEqual(budget(0, 8, 0, 0), 1)
+
+    def test_dependency_key_is_independent_of_gallery_data(self):
+        tools = ['java21', 'android36']
+        initial = dependency_key(self.repo, tools)
+        (self.app / 'screenwalk-fixtures.json').write_text('{}')
+        self.assertEqual(initial, dependency_key(self.repo, tools))
+        self.assertNotEqual(initial, dependency_key(self.repo, ['java17', 'android36']))
+        (self.app / 'libs.versions.toml').write_text('compose = "new"')
+        self.assertNotEqual(initial, dependency_key(self.repo, tools))
 
     def test_invalidation(self):
         self.assertNotEqual(self.key(), self.key('other-sdk'))

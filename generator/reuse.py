@@ -62,12 +62,23 @@ def toolchain(android):
         tools.append(subprocess.check_output(['java', '-version'], stderr=subprocess.STDOUT, text=True))
         sdk = Path(os.getenv('ANDROID_HOME') or os.getenv('ANDROID_SDK_ROOT') or '/nonexistent')
         tools.append(sorted(str(p.relative_to(sdk)) for group in ('platforms', 'build-tools') for p in (sdk / group).glob('*')))
-        if Path('screenwalk-fixtures.json').is_file():
-            tools.append(subprocess.check_output(['dart', '--version'], text=True))
     else:
-        tools.append(subprocess.check_output(['flutter', '--version', '--machine'], text=True))
+        info = json.loads(subprocess.check_output(['flutter', '--version', '--machine'], text=True))
+        tools.append([info.get(k) for k in ('frameworkRevision', 'engineRevision', 'dartSdkVersion')])
         tools.append(subprocess.check_output(['pngquant', '--version'], text=True) if shutil.which('pngquant') else '')
     return tools
+
+
+def dependency_key(repo, tools):
+    # Dart only serves fixture replies. Its first-run bootstrap output varies
+    # independently of the dependencies Gradle and Robolectric will download.
+    deps = hashlib.sha256(json.dumps([tools, os.getenv('MODULE'), os.getenv('DEFINES')]).encode())
+    for root in (repo, ROOT / 'android'):
+        for path in sorted(root.rglob('*')):
+            if path.is_file() and (path.name.endswith(('.gradle', '.gradle.kts', '.toml', '.lockfile', '.properties'))
+                    or path.name in ('gradle-wrapper.jar', 'Fetch.kt') or 'buildSrc' in path.parts or 'build-logic' in path.parts):
+                deps.update(json.dumps([str(path.relative_to(root)), digest(path)]).encode())
+    return deps.hexdigest()
 
 
 def keys(out):
@@ -76,14 +87,10 @@ def keys(out):
     repo = Path(subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip())
     tools = toolchain(android)
     if android:
-        deps = hashlib.sha256(json.dumps([tools, os.getenv('MODULE'), os.getenv('DEFINES')]).encode())
-        for root in (repo, ROOT / 'android'):
-            for path in sorted(root.rglob('*')):
-                if path.is_file() and (path.name.endswith(('.gradle', '.gradle.kts', '.toml', '.lockfile', '.properties'))
-                        or path.name in ('gradle-wrapper.jar', 'Fetch.kt') or 'buildSrc' in path.parts or 'build-logic' in path.parts):
-                    deps.update(json.dumps([str(path.relative_to(root)), digest(path)]).encode())
-        print('deps=' + deps.hexdigest())
+        print('deps=' + dependency_key(repo, tools))
     if os.getenv('CAPTURE_MODE') == 'incremental':
+        if android and (app / 'screenwalk-fixtures.json').is_file():
+            tools.append(subprocess.check_output(['dart', '--version'], text=True).strip().splitlines()[-1])
         # Bound time-dependent content to one UTC day.
         tools.append(datetime.datetime.now(datetime.timezone.utc).date().isoformat())
         try:
