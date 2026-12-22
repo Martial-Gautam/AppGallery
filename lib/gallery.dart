@@ -61,7 +61,11 @@ class Gallery {
   final List<Screen> screens;
   final List<({String screen, String reason})> needsHelp;
   final Map<String, ArchiveFile> _files;
+  // Stored PNGs already share the ZIP buffer. Only compressed entries need
+  // extra space, and their backing buffers can be larger than the PNGs.
+  static const _pictureBudget = 8 * 1024 * 1024;
   final _pictures = <String, Uint8List>{};
+  int _cachedBytes = 0;
 
   /// Every look at least one screen has. The screen with the most pictures goes
   /// first, so the filters keep its order.
@@ -85,12 +89,28 @@ class Gallery {
 
   /// Unpacked when first shown, so a large file opens quickly. Empty when the
   /// picture is damaged or far too large, which shows as a damaged picture.
-  Uint8List picture(Shot shot) => _pictures[shot.file] ??= _unpack(_files[shot.file]!);
-
-  static Uint8List _unpack(ArchiveFile file) {
+  Uint8List picture(Shot shot) {
+    final file = _files[shot.file]!;
     if (file.size > _largest) return Uint8List(0);
+    final recent = _pictures.remove(shot.file);
+    if (recent != null) {
+      _pictures[shot.file] = recent;
+      return recent;
+    }
     try {
-      return file.readBytes() ?? Uint8List(0);
+      // ArchiveFile.readBytes also caches the result inside the archive,
+      // which would keep evicted pictures alive until the gallery closes.
+      final source = file.rawContent;
+      if (source == null) return Uint8List(0);
+      final bytes = source.readBytes();
+      final cost = bytes.buffer.lengthInBytes;
+      if (!source.isCompressed || cost > _pictureBudget) return bytes;
+      while (_cachedBytes + cost > _pictureBudget) {
+        _cachedBytes -= _pictures.remove(_pictures.keys.first)!.buffer.lengthInBytes;
+      }
+      _pictures[shot.file] = bytes;
+      _cachedBytes += cost;
+      return bytes;
     } catch (_) {
       return Uint8List(0);
     }

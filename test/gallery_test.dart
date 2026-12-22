@@ -31,6 +31,57 @@ final sample = zip({
 });
 
 void main() {
+  test('compressed pictures remain readable after cache eviction', () {
+    final archive = Archive();
+    final data = Uint8List(3 * 1024 * 1024);
+    final shots = <Map<String, Object>>[];
+    for (var i = 0; i < 4; i++) {
+      final name = '$i.png';
+      shots.add(shot('Full', file: name));
+      final bytes = Uint8List.fromList(data)..last = i;
+      archive.addFile(ArchiveFile.bytes(name, bytes));
+    }
+    archive.addFile(
+      ArchiveFile.string(
+        'gallery.json',
+        jsonEncode({
+          'app': {'name': 'Stress'},
+          'screens': [
+            {'title': 'Home', 'route': '/', 'shots': shots},
+          ],
+        }),
+      ),
+    );
+    final bytes = ZipEncoder().encodeBytes(archive);
+    expect(bytes.length, lessThan(data.length));
+    final g = Gallery.open(bytes);
+    final all = g.screens.single.shots;
+    final first = g.picture(all.first);
+    expect(g.picture(all.first), same(first));
+    for (var i = 1; i < all.length; i++) {
+      expect(g.picture(all[i]).last, i);
+    }
+    final reopened = g.picture(all.first);
+    expect(reopened, isNot(same(first)));
+    expect(reopened.length, data.length);
+    expect(reopened.last, 0);
+  });
+
+  testWidgets('image cache keys are per import and do not hold ZIP bytes', (tester) async {
+    Future<Object> key(Gallery g) async {
+      final s = g.screens.first.shots.first;
+      await tester.pumpWidget(MaterialApp(home: Picture(g, s)));
+      final image = tester.widget<Image>(find.byType(Image));
+      return image.image.obtainKey(ImageConfiguration.empty);
+    }
+
+    final first = Gallery.open(sample);
+    final a = await key(first);
+    expect(a, same(first.screens.first.shots.first));
+    expect(await key(first), same(a));
+    expect(await key(Gallery.open(sample)), isNot(same(a)));
+  });
+
   test('reads a gallery and leaves out pictures that are missing', () {
     final g = Gallery.open(sample);
     expect(g.name, 'Demo');

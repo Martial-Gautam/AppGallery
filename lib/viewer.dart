@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -227,6 +228,23 @@ class _Tile extends StatelessWidget {
   );
 }
 
+// A MemoryImage key retains its bytes, often a view into the entire ZIP.
+// Shot instances are unique to one import and have no link to its archive.
+class _ShotImage extends ImageProvider<Shot> {
+  const _ShotImage(this.gallery, this.shot);
+  final Gallery gallery;
+  final Shot shot;
+
+  @override
+  Future<Shot> obtainKey(ImageConfiguration configuration) => SynchronousFuture(shot);
+
+  @override
+  ImageStreamCompleter loadImage(Shot key, ImageDecoderCallback decode) {
+    final image = MemoryImage(gallery.picture(key));
+    return image.loadImage(image, decode);
+  }
+}
+
 class Picture extends StatelessWidget {
   const Picture(this.gallery, this.shot, {this.cacheWidth, super.key});
   final Gallery gallery;
@@ -236,20 +254,14 @@ class Picture extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: shot.look.width / shot.look.height,
-    child: Image.memory(
-      gallery.picture(shot),
-      cacheWidth: cacheWidth,
+    child: Image(
+      image: ResizeImage.resizeIfNeeded(cacheWidth, null, _ShotImage(gallery, shot)),
       fit: BoxFit.contain,
       gaplessPlayback: true,
       filterQuality: FilterQuality.medium,
       errorBuilder: (_, _, _) => const ColoredBox(
         color: Tones.sheet,
-        child: Center(
-          child: Icon(
-            Icons.broken_image_outlined,
-            semanticLabel: 'This picture is damaged',
-          ),
-        ),
+        child: Center(child: Icon(Icons.broken_image_outlined, semanticLabel: 'This picture is damaged')),
       ),
     ),
   );
