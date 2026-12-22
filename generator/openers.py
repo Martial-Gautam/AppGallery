@@ -6,7 +6,8 @@ straight from the app's own code, with sample values for what it is given:
 test/_appgallery/openers.dart, and a few lines at the end of the app's files so
 private code can be called. Only ever used on a copy of the app.
 """
-import json, os, pathlib, re, shutil, sys
+import json, os, pathlib, re, sys
+import scenarios
 from pack import call_sites
 
 CLASS = re.compile(r'^((?:abstract |final |sealed |base |interface |mixin )*)(class|mixin|enum) (\w+)(<[^{]*?>)?([^{;]*)\{', re.M)
@@ -317,15 +318,9 @@ def main(app, out):
     for args in deferred:
         attempt(*args)
 
-    reference = os.getenv('SCREENWALK_REFERENCE') == 'wardline' and re.search(
-        r'^name:\s*wardline\s*$', (app / 'pubspec.yaml').read_text(), re.M)
-    if reference:
-        shutil.copyfile(pathlib.Path(__file__).parent / 'reference/wardline.dart', app / 'test/_appgallery/wardline.dart')
-        scan = 'lib/features/scan/presentation/scan_screen.dart'
-        stubs.setdefault(scan, []).append(
-            "void appGalleryScanFailure(Object? s) { (s as _ScanScreenState)._handleRaw('HPT-7K3M9QXA', 'NFC'); }")
-        plans['+90..remoteUpdate'] = 'remoteUpdate'
-        plans['+91..scanFailure'] = 'scanFailure'
+    custom = os.getenv('SCREENWALK_SCENARIOS') == 'true'
+    if custom:
+        plans.update(scenarios.plans(out, plans))
 
     (out / 'opener_roles.json').write_text(json.dumps(roles))
     for file, lines in stubs.items():
@@ -335,7 +330,7 @@ def main(app, out):
             f.write(('\n// Added by AppGallery to this copy.\n' + '\n'.join(l.replace('Widget appGallery', 'dynamic appGallery') for l in lines) + '\n').encode())
     name = re.search(r'^name:\s*(\S+)', (app / 'pubspec.yaml').read_text(), re.M)[1]
     body = "import 'package:flutter/material.dart';\n" + ("import 'package:provider/provider.dart';\n" if maker.has_provider else '')
-    if reference: body += "import 'wardline.dart';\n"
+    if custom: body += "import 'scenarios.dart' as custom;\n"
     body += ''.join(f"import 'package:{name}/{f.removeprefix('lib/')}' as {p};\n" for f, p in maker.files.items())
     body += "import 'sample.dart';\n\nfinal openers = <String, Opener>{\n" + ''.join(f"  '{k}': {v},\n" for k, v in plans.items()) + '};\n'
     (app / 'test/_appgallery/openers.dart').write_text(body)

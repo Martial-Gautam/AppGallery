@@ -18,7 +18,7 @@ jobs:
   wardline:
     runs-on: ubuntu-26.04
     env:
-      SCREENWALK_REFERENCE: wardline
+      SCREENWALK_SCENARIOS: "true"
       FAULT_START: after-login
     timeout-minutes: 40
     steps:
@@ -31,7 +31,7 @@ jobs:
           bash android/check_detect.sh
           python3 make_fixtures.py
           python3 pack.py
-          python3 -m unittest test_capture test_release_gate test_performance
+          python3 -m unittest test_capture test_release_gate test_performance test_scenarios
           python3 sections.py
           python3 openers.py
       - uses: actions/checkout@v7
@@ -40,11 +40,17 @@ jobs:
           ref: cb9f00c5416a2b7feb8543fe4dabed97a9ab2d01
           path: app
           persist-credentials: false
+      - name: Install app-owned sample scenarios
+        run: |
+          mkdir app/app/.screenwalk
+          for ext in dart json; do
+            cp "appgallery/generator/reference/wardline.$ext" "app/app/.screenwalk/scenarios.$ext"
+          done
       - id: gallery
         uses: ./appgallery
-        with: { app-dir: app/app, publish: "false", fault-start: after-login }
+        with: { app-dir: app/app, publish: "false", fault-start: after-login, scenarios: "true" }
       - name: Check Flutter capture and archive compatibility
-        run: bash appgallery/generator/check_flutter.sh
+        run: SCREENWALK_SCENARIOS=false bash appgallery/generator/check_flutter.sh
       - name: Check Wardline coverage, ZIP and generator time
         run: |
           python3 appgallery/generator/release_gate.py Wardline app "$RUNNER_TEMP/appgallery" \

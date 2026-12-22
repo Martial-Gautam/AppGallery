@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "openers": {"90": "remoteUpdate", "91": "scanFailure"},
+  "roles": {"/patients/new": "nurse"},
+  "signedOutOnly": ["/login"]
+}

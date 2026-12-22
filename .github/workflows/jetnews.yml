@@ -16,7 +16,7 @@ jobs:
   capture:
     name: ${{ matrix.sample }}
     env:
-      SCREENWALK_REFERENCE: ${{ matrix.sample == 'Notly' && 'notly' || '' }}
+      SCREENWALK_SCENARIOS: ${{ matrix.sample == 'Notly' && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -52,6 +52,11 @@ jobs:
       - name: Install Notly's compile SDK
         if: matrix.sample == 'Notly'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
+      - name: Install app-owned sample scenarios
+        if: matrix.sample == 'Notly'
+        run: |
+          mkdir samples/.screenwalk
+          cp appgallery/generator/reference/Notly.kt samples/.screenwalk/scenarios.kt
       - id: gallery
         uses: ./appgallery
         with:
@@ -59,6 +64,7 @@ jobs:
           flutter-version: '3.44.9'
           cache-dependencies: "true"
           publish: "false"
+          scenarios: ${{ env.SCREENWALK_SCENARIOS }}
       - name: Verify the sample's tracked files are unchanged
         run: git -C samples diff --exit-code HEAD
       - name: Check Android coverage, ZIP and generator time

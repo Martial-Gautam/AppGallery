@@ -54,6 +54,36 @@ keep the gallery as a workflow artifact instead, set `publish: "false"`,
 upload `${{ steps.<id>.outputs.gallery }}` with `actions/upload-artifact`, and
 drop the downloaded `gallery.zip` on the viewer.
 
+### Capture app-specific scenarios
+
+Pin the action to a revision containing this feature and set `scenarios: "true"`
+under `with`. Leave it off for automatic capture alone. Preview skips scenarios.
+Only enable this on trusted commits. Scenario code compiles with the app and
+runs during offline capture. Use synthetic data and keep secrets out of builds.
+Start with `publish: "false"` and inspect the ZIP before enabling publication.
+
+* **Android Compose** — copy [the Notly example](generator/reference/Notly.kt)
+  to `.screenwalk/scenarios.kt` under the Gradle root and adapt its imports,
+  seed data and interactions. Keep `package screenwalk` and the `scenarios`
+  function value. After automatic capture, the activity restarts. Use
+  `compose` to wait for the expected UI and `capture("/detail")` to save it.
+  Supply 1–24 unique routes, each a slash followed by up to 64 letters,
+  digits, underscores or hyphens. The name `/root` is reserved.
+* **Flutter** — put [a manifest](generator/reference/wardline.json) and
+  [Dart openers](generator/reference/wardline.dart) in the pubspec folder as
+  `.screenwalk/scenarios.json` and `.screenwalk/scenarios.dart`. Import
+  `sample.dart` from the generated harness. Version 1 maps 1–24 numeric IDs
+  (1–9999, distinct from automatic opener IDs) to public `Opener` variables.
+  For example, `{"version":1,"openers":{"900":"confirm"}}` calls the
+  `confirm` opener. Use `show` for a dialog or sheet, or `call` to trigger a
+  notice. Mark simulated events with `syntheticEvent: true`. Each opener
+  must capture a popup or notice in Full. Optional `roles` selects a detected
+  account role for a route. `signedOutOnly` skips alternate role retries on
+  public routes. Use exact discovered paths for both.
+
+Missing files, broken scenario builds and missing required captures fail the
+run before publication. Scenario input changes invalidate incremental reuse.
+
 ## How it works
 
 Dependency resolution and compilation follow the project's normal Flutter build

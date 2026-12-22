@@ -93,8 +93,8 @@ fi
 # pictures will use, like flutter pub get in make.sh.
 [ -x gradlew ] || stop "Screenwalk builds Android apps with the project's Gradle wrapper. Add gradlew to $PWD."
 props=(); while IFS= read -r l; do [ -n "$l" ] && props+=("-P$l"); done <<<"${DEFINES:-}"
-if [ "${SCREENWALK_REFERENCE:-}" = notly ]; then
-  mkdir "$work/src" && cp -R "$here/src/." "$work/src/" && cp "$here/../reference/Notly.kt" "$work/src/screenwalk/Reference.kt" || stop "Failed to prepare Notly fixture."
+if [[ ${SCREENWALK_SCENARIOS:-false} == true && ${CAPTURE_MODE:-full} != preview ]]; then
+  mkdir "$work/src" && cp -R "$here/src/." "$work/src/" && python3 "$here/../scenarios.py" android "$work/src/screenwalk/Reference.kt" || stop "Failed to prepare Android scenarios."
   source_dir=$work/src
 else
   source_dir=$here/src
@@ -111,7 +111,7 @@ tail -1 "$out/gradle.log"
 echo "Build and SDK preparation: $SECONDS s"
 capture=$SECONDS
 (cd "$dir" && python3 "$perf" measure "$out" capture "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
-  CAPTURE_MODE="${CAPTURE_MODE:-full}" NAVIGATION="$nav" \
+  CAPTURE_MODE="${CAPTURE_MODE:-full}" NAVIGATION="$nav" SCREENWALK_SCENARIOS="${SCREENWALK_SCENARIOS:-false}" \
   HOME="$work/home" TMPDIR="$work/home" OUT="$work" SIZES="${sizes[*]}" \
   "${runner[@]}" "$java_bin" -Xmx2g -Djava.awt.headless=true -Duser.home="$work/home" -Djava.io.tmpdir="$work/home" \
   -Drobolectric.dependency.dir="$work/sdk" -Droborazzi.test.record=true \

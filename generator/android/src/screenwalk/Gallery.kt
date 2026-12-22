@@ -146,7 +146,18 @@ class Gallery {
             .put("errors", JSONArray()).put("errorWidgets", 0)
     }
 
-    internal fun page(base: String): String {
+    private var customPages = 0
+
+    internal fun capture(route: String) {
+        require(route.matches(Regex("/[A-Za-z0-9_-]{1,64}")) && route != "/root" && route !in pages) {
+            "Expected a unique single-segment scenario route: $route"
+        }
+        require(customPages < 24) { "At most 24 scenario pages are supported" }
+        page(route)
+        customPages++
+    }
+
+    private fun page(base: String): String {
         var route = base
         var n = 1
         while (route in pages) route = "$base-${++n}"
@@ -503,9 +514,11 @@ class Gallery {
         }
         setView(sizes.first(), true, fresh)
         home.put(shot())
-        reference?.let { flow ->
+        if (System.getenv("SCREENWALK_SCENARIOS") == "true") {
+            val flow = checkNotNull(scenarios) { "Missing Android scenario function" }
             restart()
             flow(this)
+            check(customPages > 0) { "Android scenarios must capture at least one page" }
         }
         for ((route, record) in pages) {
             record.put("done", true)

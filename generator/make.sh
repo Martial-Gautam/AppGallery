@@ -176,7 +176,11 @@ visit() { # visit <folder> <state> <route>
   mkdir -p "$OUT/$1"
   [ "$(date +%s)" -lt "$END" ] || { failed "$3" 124 >"$f.json"; return; } # out of time
   local attempt=capture
-  local ROLE=""
+  local ROLE="" hint=""
+  if [[ -n $POLICY && $2 != signedOut && $3 != +* ]]; then
+    hint=$(python3 "$POLICY" hint "$OUT" "$3") || return 1
+    if [[ $hint != - ]]; then ROLE=$hint; fi
+  fi
   if [[ $3 == +* ]] && [ -s "$OUT/opener_roles.json" ]; then
     ROLE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$OUT/opener_roles.json" "$3")
     [[ " $ROLES " == *" $ROLE "* ]] || ROLE=""
@@ -208,6 +212,7 @@ visit() { # visit <folder> <state> <route>
     cp "$f.json" "$f.first"; local r
     for r in "" $ROLES; do
       if [ -n "$r" ]; then
+        [[ $hint != - && $r != "$hint" ]] || continue
         attempt=retry-role
       else
         [[ -z $late_first && $2 =~ error|offline|loading ]] || continue
@@ -265,6 +270,11 @@ if [ -n "$key" ] && [ -n "$MIGRATIONS" ]; then
 fi
 export TAP_SECONDS=${TAP_SECONDS:-90}
 if [ "${CAPTURE_MODE:-full}" = preview ]; then sizes=$base; fi
+export POLICY=""
+if [[ ${SCREENWALK_SCENARIOS:-false} == true && ${CAPTURE_MODE:-full} != preview ]]; then
+  POLICY="$here/scenarios.py"
+  python3 "$POLICY" prepare "$out" $ROLES || stop "Invalid Flutter scenarios."
+fi
 VIEWS=$sizes run full full
 # A page whose address names a section, such as /settings/privacy, is one page
 # for each section the taps led to.
@@ -280,9 +290,11 @@ if [ "${CAPTURE_MODE:-full}" != preview ]; then
       python3 "$here/openers.py" "$PWD" "$out" "$out/build.log" || break
     done
   fi
+  [[ -z $POLICY || -n $ready ]] || stop "Flutter scenarios failed to build. Check openers.log."
   # Without them the gallery is what tapping found.
   [ "$ready" ] || { clean; rm -f "$out/openers.txt"; build $(cat "$out/flags.txt"); }
   [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$sizes run full full
+  [ -z "$POLICY" ] || python3 "$POLICY" verify "$out" || stop "Flutter scenario capture failed."
   VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
   [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 fi
