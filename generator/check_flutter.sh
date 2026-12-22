@@ -82,3 +82,52 @@ with zipfile.ZipFile(out / 'gallery.zip') as archive:
     for screen in json.loads(archive.read('gallery.json'))['screens']:
         assert [(s['state'], s['width']) for s in screen['shots']] == [('Full', 412)]
 PY
+
+# The form exists only after the lazy list builds its last row. The second
+# dialog needs both the choice and text, and cannot be opened directly.
+cat >"$work/app/lib/main.dart" <<'DART'
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+void main() => runApp(MaterialApp.router(routerConfig: GoRouter(routes: [
+  GoRoute(path: '/', builder: (context, state) => Scaffold(
+    body: ListView.builder(
+      itemCount: 80,
+      itemExtent: 100,
+      itemBuilder: (_, i) => i < 79 ? Text('Row $i') : TextButton(
+        child: const Text('Open form'),
+        onPressed: () {
+          var chosen = false, name = '';
+          showDialog<void>(
+            context: context,
+            builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                Checkbox(value: chosen, onChanged: (v) => update(() => chosen = v!)),
+                TextField(onChanged: (s) => update(() => name = s)),
+                TextButton(
+                  onPressed: chosen && name.isNotEmpty ? () => showDialog<void>(
+                    context: dialog,
+                    builder: (_) => const AlertDialog(title: Text('Confirmed')),
+                  ) : null,
+                  child: const Text('Continue'),
+                ),
+              ]),
+            )),
+          );
+        },
+      ),
+    ),
+  )),
+])));
+DART
+CAPTURE_MODE=preview TAP_SECONDS=12 "$here/make.sh" "$work/app" "$work/nested"
+python3 - "$work/nested" <<'PY'
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+page = json.loads((out / 'full/root.json').read_text())
+assert page['done'] and page['seconds'] <= 13
+assert any('Confirmed' in p['texts'] for p in page['popups']), [p['texts'] for p in page['popups']]
+report = json.loads((out / 'report.json').read_text())
+assert report['popupSites'] == {'opened': 2, 'total': 2}, report
+assert report['pictures'] == 3
+PY

@@ -56,6 +56,22 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(report['entries'], 2)
         self.assertGreaterEqual(report['generatorSeconds'], 0)
 
+    def test_popup_evidence_requires_valid_images_and_deduplicates(self):
+        (self.out / 'lib').mkdir()
+        (self.out / 'lib/main.dart').write_text('showDialog();\nshowMenu();\n')
+        good = dict(self.popup, callers=['lib/main.dart:1'])
+        bad = dict(self.popup, id='bad', callers=['lib/main.dart:2'],
+                   shots=[dict(self.shot, errorWidgets=1)])
+        self.save(popups=[good, dict(good, id='again'), bad])
+        screens = json.loads(self.pack()['gallery.json'])['screens']
+        self.assertEqual(len(screens), 2)
+        report = json.loads((self.out / 'report.json').read_text())
+        self.assertEqual(report['popupSites'], {'opened': 1, 'total': 2})
+        self.assertEqual([r['status'] for r in report['popupResults']], ['captured', 'unresolved'])
+        self.save(popups=[dict(good, callers=['bad'])])
+        with self.assertRaisesRegex(ValueError, 'callers'):
+            self.pack()
+
     def test_direct_opener_has_no_page_shot(self):
         self.save()
         path = '+0..openDialog'

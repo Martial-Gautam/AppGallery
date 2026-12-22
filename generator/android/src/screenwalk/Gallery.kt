@@ -2,6 +2,7 @@
 package screenwalk
 
 import android.app.Activity
+import android.graphics.BitmapFactory
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.tooling.CompositionData
@@ -29,10 +30,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import javax.imageio.ImageIO
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -44,7 +43,7 @@ class Gallery {
     private val records = File(out, if (empty) "empty" else "full").apply { mkdirs() }
     private val pages = linkedMapOf<String, JSONObject>()
     private val sizes = requireNotNull(System.getenv("SIZES")).split(" ")
-    private val born = ManagementFactory.getRuntimeMXBean().startTime
+    private val born = System.currentTimeMillis()
     private lateinit var scenario: ActivityScenario<Activity>
     private data class Visit(val key: Any, val content: List<String>)
     private val seen = mutableSetOf<Visit>()
@@ -124,16 +123,17 @@ class Gallery {
         }
         val file = File(records, "shot-${++shots}.png")
         captureScreenRoboImage(file.path)
-        val image = ImageIO.read(file)
+        val image = checkNotNull(BitmapFactory.decodeFile(file.path)) { "Failed to decode capture" }
         val colors = mutableSetOf<Int>()
         var light = 0L
         var count = 0
         for (y in 0 until image.height step 23) for (x in 0 until image.width step 17) {
-            val pixel = image.getRGB(x, y)
+            val pixel = image.getPixel(x, y)
             colors.add(pixel)
             light += (pixel shr 16 and 255) + (pixel shr 8 and 255) + (pixel and 255)
             count++
         }
+        image.recycle()
         val config = RuntimeEnvironment.getApplication().resources.configuration
         val dark = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
