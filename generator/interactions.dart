@@ -27,7 +27,7 @@ class _ListVisit {
       _advanced[p] = n + 1;
       moves++;
       p.jumpTo(
-        n == 3
+        n == 3 && p.maxScrollExtent.isFinite
             ? p.maxScrollExtent
             : (p.pixels + p.viewportDimension * 0.85)
                   .clamp(p.minScrollExtent, p.maxScrollExtent)

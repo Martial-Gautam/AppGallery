@@ -2,7 +2,7 @@
   "Notly": {
     "runner": "ubuntu-24.04-x86_64",
     "revision": "c6199a23302fb0b5518e832f62352e6ac7dcbf37",
-    "seconds": 300,
+    "seconds": 132,
     "opened": 0,
     "total": 0,
     "allStates": 3,
@@ -249,7 +249,7 @@
     "runner": "ubuntu-26.04-x86_64",
     "revision": "cb9f00c5416a2b7feb8543fe4dabed97a9ab2d01",
     "seconds": 577,
-    "opened": 10,
+    "opened": 17,
     "total": 19,
     "allStates": 18,
     "ok": {
@@ -263,14 +263,7 @@
     },
     "misses": [
       "Popups in app/shell_scaffold.dart | 44",
-      "Popups in features/admin/presentation/admin_screen.dart | 308",
-      "Popups in features/scan/presentation/scan_screen.dart | 265",
-      "Popups in features/scan/presentation/scan_screen.dart | 306",
-      "Popups in features/scan/presentation/scan_screen.dart | 336",
-      "Popups in features/scan/presentation/scan_screen.dart | 381",
-      "Popups in features/status/presentation/change_status_sheet.dart | 31",
-      "Popups in features/status/presentation/change_status_sheet.dart | 40",
-      "Popups in features/transfer/presentation/choose_destination_sheet.dart | 34"
+      "Popups in features/scan/presentation/scan_screen.dart | 265"
     ],
     "layouts": [
       [
@@ -471,6 +464,13 @@
         "Notifications",
         2
       ],
+      "0..showChangeStatusSheet__direct": ["showChangeStatusSheet", "Popups", 4],
+      "0..showChangeStatusSheet__ncd521164": ["showChangeStatusSheet", "Notifications", 4],
+      "1..showChooseDestinationSheet__direct": ["showChooseDestinationSheet", "Popups", 4],
+      "3.RoleSheet.save__notice": ["RoleSheet.save", "Notifications", 4],
+      "4.ScanScreen.handleRaw__direct": ["ScanScreen.handleRaw", "Popups", 4],
+      "6.ScanScreen.showUnknown__direct": ["ScanScreen.showUnknown", "Popups", 4],
+      "7.ScanScreen.showSummary__direct": ["ScanScreen.showSummary", "Popups", 4],
       "2.ScanSummarySheet.ScanSummarySheet__direct": [
         "ScanSummarySheet.ScanSummarySheet",
         "Popups",

@@ -301,9 +301,14 @@ void main() {
                 .where((s) => !tapped.contains(key(s)) && (perPlace[place(s)] ?? 0) < (step == 0 ? 8 : 2) && (step == 0 || !opens.contains(s.key)))
                 .toList();
             if (step == 0) waiting.addAll(todo.map((s) => s.key));
-            // Signing out ends the visit, so it goes last.
+            // A choice can enable a submit button only after form entry.
+            // Try newly enabled controls before toggling that choice back.
+            final safe = todo.where((s) => !_leaves.hasMatch(s.label));
             var spot =
-                (extended ? todo.where(_choice).firstOrNull : null) ?? todo.where((s) => !_leaves.hasMatch(s.label)).firstOrNull ?? todo.firstOrNull;
+                (extended && step == 0 ? safe.where(_choice).firstOrNull : null) ??
+                (step == 1 ? safe.where((s) => !tapped.contains(s.key) && !s.long && !_choice(s)).firstOrNull : null) ??
+                safe.firstOrNull ??
+                todo.firstOrNull;
             if (spot == null) {
               if (extended && step == 0 && lists.advance()) {
                 await settle(3);
@@ -361,6 +366,13 @@ void main() {
                 await settle(7);
                 final top = _popup(tester)?.$2;
                 return top is PopupRoute ? top : on;
+              }
+              // Entering a query can remove the selected row or replace its
+              // element. Never use a detached context for ensureVisible.
+              if (!s.element!.mounted) {
+                final current = _spots(tester, on).where((candidate) => candidate.key == s.key).firstOrNull;
+                if (current == null) return on;
+                s = current;
               }
               await s.bringUp();
               await settle(2);
@@ -753,8 +765,10 @@ class _Spot {
 
   Future<void> bringUp() => Scrollable.ensureVisible(element!, alignment: 0.5);
   Offset? center() {
-    final element = this.element!, box = element.renderObject;
-    if (!element.mounted || box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return null;
+    final element = this.element!;
+    if (!element.mounted) return null;
+    final box = element.renderObject;
+    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return null;
     final at = box.localToGlobal(box.size.center(Offset.zero));
     final view = element.findRenderObject()!.owner == null ? Size.zero : MediaQuery.sizeOf(element);
     return (Offset.zero & view).contains(at) ? at : null;

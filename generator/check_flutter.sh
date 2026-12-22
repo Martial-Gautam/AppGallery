@@ -126,7 +126,7 @@ import json, pathlib, sys
 out = pathlib.Path(sys.argv[1])
 page = json.loads((out / 'full/root.json').read_text())
 assert page['done'] and page['seconds'] <= 13
-assert any('Confirmed' in p['texts'] for p in page['popups']), [p['texts'] for p in page['popups']]
+assert any('Confirmed' in p['texts'] for p in page['popups']), (page.get('tapped'), page.get('printed'))
 report = json.loads((out / 'report.json').read_text())
 assert report['popupSites'] == {'opened': 2, 'total': 2}, report
 assert report['pictures'] == 3
