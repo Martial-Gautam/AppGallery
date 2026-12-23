@@ -1,4 +1,4 @@
-"""Exact-input reuse for completed galleries. A miss always runs normal capture."""
+"""Exact galleries and optional Flutter route dependency fingerprints."""
 import datetime
 import hashlib
 import json
@@ -26,7 +26,7 @@ def digest(path):
     return h.hexdigest()
 
 
-def fingerprint(app, repo, tools, fixtures, generator=ROOT):
+def fingerprint(app, repo, tools, fixtures, generator=ROOT, *, local=()):
     # Cover shared modules and assets outside the app directory. Never use
     # timestamps, dependency downloads, partial captures or compiled outputs.
     inputs = [tools, str(app.relative_to(repo)), {k: os.getenv(k, '') for k in SETTINGS}]
@@ -51,7 +51,8 @@ def fingerprint(app, repo, tools, fixtures, generator=ROOT):
                 path = Path(folder) / name
                 if path.is_symlink() or not path.is_file():
                     return None
-                files.append((str(path.relative_to(root)), digest(path)))
+                value = None if root == repo and path in local else digest(path)
+                files.append((str(path.relative_to(root)), value))
         inputs.append(files)
     inputs.append(digest(generator.parent / 'action.yml'))
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
@@ -92,6 +93,28 @@ def pub_key(repo):
     return deps.hexdigest()
 
 
+def route_keys(app, repo, tools, out, android=False):
+    if android:
+        from compose_reuse import dependencies
+        mapping = dependencies(app)
+    elif os.getenv('SELECTIVE') == 'auto' and not (app/'.screenwalk/routes.json').exists():
+        from discovery import discover
+        if not (app/'pubspec.lock').is_file() or os.getenv('SCREENWALK_SCENARIOS') == 'true':
+            return
+        mapping = discover(app, os.getenv('ENTRY') or 'lib/main.dart')
+    else:
+        from selective import dependencies
+        mapping = dependencies(app)
+    if not mapping:
+        return
+    local = {app / f for f in mapping}
+    family = fingerprint(app, repo, tools, out / 'fixtures.json', local=local)
+    if family:
+        data = dict(family=family, mapping=mapping, files={f: digest(app / f) for f in mapping})
+        (out / 'route-inputs.json').write_text(json.dumps(data))
+        print('routes=' + family)
+
+
 def keys(out):
     app = Path.cwd()
     android = not (app / 'pubspec.yaml').is_file()
@@ -114,6 +137,11 @@ def keys(out):
             key = None
         if key:
             print('reuse=' + key)
+            if os.getenv('SELECTIVE') in ('true', 'auto'):
+                try:
+                    route_keys(app, repo, tools, out, android)
+                except (ValueError, OSError, IndexError):
+                    print('Route map unavailable. Using normal capture.', file=sys.stderr)
         else:
             print('Inputs include links or unreadable files. Running full capture.', file=sys.stderr)
 

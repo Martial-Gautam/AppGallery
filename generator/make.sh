@@ -287,6 +287,11 @@ if [[ ${SCREENWALK_SCENARIOS:-false} == true && ${CAPTURE_MODE:-full} != preview
   POLICY="$here/scenarios.py"
   python3 "$POLICY" prepare "$out" $ROLES || stop "Invalid Flutter scenarios."
 fi
+if [[ ${CAPTURE_MODE:-full} == incremental && -n ${ROUTE_ARCHIVE:-} && -f "$out/route-inputs.json" && -z $key ]]; then
+  python3 "$here/selective.py" restore "$out" "$ROUTE_ARCHIVE" || stop "Could not safely stage route reuse."
+else
+  unset ROUTE_ARCHIVE
+fi
 VIEWS=$sizes run full full
 # A page whose address names a section, such as /settings/privacy, is one page
 # for each section the taps led to.
@@ -311,6 +316,9 @@ if [ "${CAPTURE_MODE:-full}" != preview ]; then
   [ ! -s "$out/openers.txt" ] || LIST=openers.txt TAP_SECONDS=30 VIEWS=$base THEME=light PREFS=$LIGHT_PREFS run full_light full
 fi
 # Fewer colours, same look: about a third of the size.
+if [[ -n ${ROUTE_ARCHIVE:-} ]]; then
+  python3 "$here/selective.py" save "$out" "$out/pending-routes.zip"
+fi
 compress_start=$SECONDS
 rm -f "$out/compression.json"
 if command -v pngquant >/dev/null; then
@@ -318,4 +326,7 @@ if command -v pngquant >/dev/null; then
 fi
 printf 'elapsed-compression\t%d\t0\n' "$((SECONDS - compress_start))" >>"$out/workers.tsv"
 python3 "$PERF" measure "$out" package python3 "$here/pack.py" "$out" "$PWD" "$started" || exit 1
-python3 "$PERF" finish "$out" "$started" "$PARALLEL"
+python3 "$PERF" finish "$out" "$started" "$PARALLEL" || exit 1
+if [[ -n ${ROUTE_ARCHIVE:-} ]]; then
+  python3 "$here/selective.py" publish "$out" "$ROUTE_ARCHIVE"
+fi

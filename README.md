@@ -85,6 +85,64 @@ Start with `publish: "false"` and inspect the ZIP before enabling publication.
 Missing files, broken scenario builds and missing required captures fail the
 run before publication. Scenario input changes invalidate incremental reuse.
 
+### Recapture only affected routes
+
+Use this option only for trusted projects with synthetic, cacheable data.
+In addition to the finished gallery, the Actions cache stores raw PNGs and
+capture records, including text, request traces and debug output.
+
+For Flutter, set `capture-mode: incremental` and `selective: "auto"` under
+`with` and commit `pubspec.lock`. Without a manual map, Screenwalk looks
+for flat, literal GoRoute builders using prefixed imports in the entry file.
+
+```dart
+import 'about.dart' as about;
+// In the route list alongside the root route
+GoRoute(path: '/about', builder: (_, __) => const about.AboutPage()),
+```
+
+Local imports and exports under the screen are followed transitively.
+Files shared with startup, home or another screen stay global. Computed
+paths, redirects, shell routes, parts, complex literals and custom scenario
+code can disable discovery. This is a conservative source scan. Use it only
+for independent pages. Side effects, dynamic navigation and runtime service
+lookups can create dependencies that the scan cannot see.
+
+For explicit Flutter mappings use `selective: "true"` with incremental mode.
+An existing map also takes precedence in automatic mode.
+Commit `pubspec.lock` and a `.screenwalk/routes.json` next to the pubspec.
+List every route affected by each route-local Dart file, including indirect
+uses through navigation, popups and redirects.
+
+```json
+{
+  "lib/about.dart": ["/about"],
+  "lib/catalog/card.dart": ["/catalog", "/favorites"]
+}
+```
+
+You maintain this dependency map. An incomplete list can leave stale
+pictures. Leave shared widgets, routing, themes, startup and other global
+files out of the map. Changes to any unlisted input invalidate route reuse.
+Use full capture whenever unsure and review the map when adding routes.
+
+Exact matches still reuse the finished ZIP. For a mapped edit on the same
+UTC day, Screenwalk builds and discovers routes again, restores unaffected
+visits across all seven capture states and regenerates direct openers and
+the gallery. Check `performance.selective` in the report for route counts.
+Missing or invalid caches, changed route lists, and ambiguous route names
+fall back to normal capture.
+
+For Compose, both selective modes require an explicit map in the Gradle
+root. For example, `{"app/src/main/kotlin/demo/Detail.kt":["/detail"]}`.
+Use destination paths from the gallery. Include every dependent destination.
+Only list isolated Kotlin source files or `.screenwalk/scenarios.kt`.
+Navigation still runs. Eligible unchanged destinations reuse their primary
+PNG when the route, shot position, visible text, viewport and theme match.
+Home, popups, empty state and affected destinations render normally.
+Check `performance.selective.reusedPictures` for a hit. A text match alone
+cannot detect styling changes, so leave shared dependencies out of the map.
+
 ### CI performance and regression checks
 
 Flutter visits run in fresh processes. Each visit reads the same prepared

@@ -109,6 +109,11 @@ java_bin=$(command -v java)
   { tail -20 "$out/gradle.log"; stop "Robolectric's Android jar could not be downloaded."; }
 tail -1 "$out/gradle.log"
 echo "Build and SDK preparation: $SECONDS s"
+if [[ ${CAPTURE_MODE:-full} == incremental && -n ${ROUTE_ARCHIVE:-} && -f "$out/route-inputs.json" ]]; then
+  python3 "$here/../compose_reuse.py" restore "$work" "$ROUTE_ARCHIVE" "$out/route-inputs.json" || exit 1
+else
+  unset ROUTE_ARCHIVE
+fi
 capture=$SECONDS
 (cd "$dir" && python3 "$perf" measure "$out" capture "${alone[@]}" timeout -k 5 5m env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
   CAPTURE_MODE="${CAPTURE_MODE:-full}" NAVIGATION="$nav" SCREENWALK_SCENARIOS="${SCREENWALK_SCENARIOS:-false}" \
@@ -124,4 +129,8 @@ capture=$SECONDS
 echo "Offline capture: $((SECONDS - capture)) s"
 python3 "$perf" measure "$out" package python3 "$here/../pack.py" "$work" "$PWD" "$started" --android || exit 1
 cp "$work/report.json" "$work/gallery.zip" "$out/" || exit 1
+if [[ -n ${ROUTE_ARCHIVE:-} ]]; then
+  python3 "$here/../compose_reuse.py" save "$work" "$ROUTE_ARCHIVE" "$out/route-inputs.json" || exit 1
+  if [ -f "$work/selective.json" ]; then cp "$work/selective.json" "$out/" || exit 1; fi
+fi
 python3 "$perf" finish "$out" "$started" "$workers"

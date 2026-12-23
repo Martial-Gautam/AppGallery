@@ -56,6 +56,7 @@ class Gallery {
     private fun log(s: String) = println("[${System.currentTimeMillis() - born} ms] $s")
 
     private var shots = 0
+    private var reused = 0
 
     private val loading = SemanticsMatcher.expectValue(
         SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate
@@ -115,13 +116,34 @@ class Gallery {
     }
 
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
-    private fun shot(view: String = sizes.first()): JSONObject {
+    private fun shot(view: String = sizes.first(), destination: String? = null): JSONObject {
         settle()
         settleImages()
         check(compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
             "Screen still loading after five seconds"
         }
         val file = File(records, "shot-${++shots}.png")
+        if (!empty && destination != null && destination != "/") {
+            val old = File(out, "previous/${file.name}")
+            if (old.isFile) {
+                val cached = runCatching {
+                    val record = JSONObject(File(old.path + ".json").readText())
+                    val shot = record.getJSONObject("shot")
+                    val mode = RuntimeEnvironment.getApplication().resources.configuration.uiMode
+                    val night = mode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    check(record.getString("route") == destination && shot.getString("view") == view)
+                    check(shot.getString("theme") == (if (night) "Dark" else "Light"))
+                    check(record.getJSONArray("texts").toString() == JSONArray(texts()).toString())
+                    old.copyTo(file, overwrite = true)
+                    shot
+                }.getOrNull()
+                if (cached != null) {
+                    reused++
+                    return cached
+                }
+            }
+        }
         captureScreenRoboImage(file.path)
         // Robolectric's decodeFile can require reflective access to JDK file
         // descriptors. Let Kotlin read the file and decode only the PNG bytes.
@@ -163,7 +185,7 @@ class Gallery {
         while (route in pages) route = "$base-${++n}"
         pages[route] = JSONObject().put("schemaVersion", 1).put("path", route)
             .put("target", route).put("landed", route).put("home", "/").put("reached", true)
-            .put("shots", JSONArray().put(shot())).put("texts", JSONArray(texts()))
+            .put("shots", JSONArray().put(shot(destination = route))).put("texts", JSONArray(texts()))
             .put("popups", JSONArray()).put("done", false)
         savePage(route)
         if (!empty) File(out, "paths.txt").save(pages.keys.joinToString("\n"))
@@ -525,6 +547,7 @@ class Gallery {
             savePage(route)
         }
         scenario.close()
+        if (reused > 0) File(out, "selective.json").save(JSONObject().put("reusedPictures", reused).toString())
         log("${pages.size} pages, $shots pictures")
     }
 

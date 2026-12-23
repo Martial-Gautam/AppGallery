@@ -80,6 +80,8 @@ def finish(out, started, parallel):
         retries=stages.get('retry', {}).get('calls', 0), retryReasons=reasons, stages=stages, elapsedSeconds=elapsed)
     if (out / 'compression.json').exists():
         data['performance']['compression'] = json.loads((out / 'compression.json').read_text())
+    if (out / 'selective.json').exists():
+        data['performance']['selective'] = json.loads((out / 'selective.json').read_text())
     report.write_text(json.dumps(data, indent=2) + '\n')
     print('Performance:', json.dumps(data['performance']))
 

@@ -35,6 +35,9 @@ inputs:
   capture-mode:
     description: "full (default), preview (one Full size, never publishes), or incremental (cache the complete gallery for matching inputs within one UTC day). Use incremental only with synthetic, cacheable data."
     default: full
+  selective:
+    description: "Incremental capture only. true uses .screenwalk/routes.json, auto also discovers simple Flutter routes. Caches raw records and screenshots. Synthetic data only."
+    default: "false"
   scenarios:
     description: "Compile trusted .screenwalk scenario files during full and incremental capture."
     default: "false"
@@ -116,6 +119,7 @@ runs:
         SIZES: ${{ inputs.sizes }}
         MODULE: ${{ inputs.module }}
         CACHE_DEPS: ${{ inputs.cache-dependencies }}
+        SELECTIVE: ${{ inputs.selective }}
         ASSET_WAIT_MS: ${{ inputs.asset-wait-ms }}
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}
         FAULT_START: ${{ inputs.fault-start }}
@@ -157,11 +161,20 @@ runs:
           ~/.pub-cache/hosted-hashes/pub.dev
 
     - name: Cache completed gallery
+      id: exact
       if: steps.keys.outputs.reuse != ''
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         key: screenwalk-gallery-v1-${{ steps.keys.outputs.reuse }}
         path: ${{ runner.temp }}/screenwalk-${{ steps.keys.outputs.reuse }}
+
+    - name: Restore earlier route captures
+      if: steps.keys.outputs.routes != '' && steps.exact.outputs.cache-hit != 'true'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        key: screenwalk-routes-v1-${{ steps.keys.outputs.routes }}-${{ steps.keys.outputs.reuse }}
+        restore-keys: screenwalk-routes-v1-${{ steps.keys.outputs.routes }}-
+        path: ${{ runner.temp }}/screenwalk-routes-${{ steps.keys.outputs.routes }}/routes.zip
 
     - name: Make the pictures
       id: make
@@ -178,6 +191,7 @@ runs:
         MODULE: ${{ inputs.module }}
         CAPTURE_MODE: ${{ inputs.capture-mode }}
         REUSE_KEY: ${{ steps.keys.outputs.reuse }}
+        ROUTE_FAMILY: ${{ steps.keys.outputs.routes }}
         ASSET_WAIT_MS: ${{ inputs.asset-wait-ms }}
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}
         FAULT_START: ${{ inputs.fault-start }}
@@ -191,6 +205,9 @@ runs:
         if [ -n "$REUSE_KEY" ] && python3 "$reuse" restore "$out" "$cache" "$REUSE_KEY" >"$out/summary.txt"; then
           cat "$out/summary.txt"
         else
+          if [ -n "$ROUTE_FAMILY" ]; then
+            export ROUTE_ARCHIVE="$RUNNER_TEMP/screenwalk-routes-$ROUTE_FAMILY/routes.zip"
+          fi
           "$GITHUB_ACTION_PATH/$make" . "$out" | tee "$out/summary.txt"
           if [ -n "$REUSE_KEY" ]; then python3 "$reuse" store "$out" "$cache" "$REUSE_KEY"; fi
         fi

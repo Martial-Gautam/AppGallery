@@ -32,7 +32,7 @@ jobs:
           bash android/check_detect.sh
           python3 make_fixtures.py
           python3 pack.py
-          python3 -m unittest test_capture test_release_gate test_performance test_scenarios test_ci test_queue
+          python3 -m unittest test_capture test_release_gate test_performance test_scenarios test_ci test_queue test_selective test_discovery
           python3 sections.py
           python3 openers.py
       - uses: actions/checkout@v7
@@ -52,6 +52,8 @@ jobs:
         with: { app-dir: app/app, publish: "false", fault-start: after-login, scenarios: "true", cache-dependencies: "true", asset-wait-ms: "15" }
       - name: Check Flutter capture and archive compatibility
         run: SCREENWALK_SCENARIOS=false ASSET_WAIT_MS=60 bash appgallery/generator/check_flutter.sh
+      - name: Compare a selective Flutter edit with a clean gallery
+        run: bash appgallery/generator/check_selective.sh
       - name: Check Wardline coverage, ZIP and generator time
         run: |
           python3 appgallery/generator/release_gate.py Wardline app "$RUNNER_TEMP/appgallery" \
