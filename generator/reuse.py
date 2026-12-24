@@ -14,7 +14,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ('ENTRY', 'ABOUT', 'DEFINES', 'PREFS', 'LIGHT_PREFS', 'MODULE', 'SIZES',
             'ROUTES', 'TAP_SECONDS', 'LANG', 'TZ', 'JAVA_TOOL_OPTIONS', 'GRADLE_OPTS',
-            'FAULT_START', 'SCREENWALK_SCENARIOS', 'ASSET_WAIT_MS')
+            'FAULT_START', 'SCREENWALK_SCENARIOS', 'ASSET_WAIT_MS', 'CAPTURE_TIME')
 FILES = ('gallery.zip', 'report.json')
 
 
@@ -95,13 +95,16 @@ def pub_key(repo):
 
 def route_keys(app, repo, tools, out, android=False):
     if android:
-        from compose_reuse import dependencies
+        if os.getenv('SELECTIVE') == 'auto' and not (app/'.screenwalk/routes.json').exists():
+            from kotlin_routes import discover as dependencies
+        else:
+            from compose_reuse import dependencies
         mapping = dependencies(app)
     elif os.getenv('SELECTIVE') == 'auto' and not (app/'.screenwalk/routes.json').exists():
-        from discovery import discover
+        from discovery import discover_ast
         if not (app/'pubspec.lock').is_file() or os.getenv('SCREENWALK_SCENARIOS') == 'true':
             return
-        mapping = discover(app, os.getenv('ENTRY') or 'lib/main.dart')
+        mapping = discover_ast(app, os.getenv('ENTRY') or 'lib/main.dart')
     else:
         from selective import dependencies
         mapping = dependencies(app)
@@ -140,7 +143,7 @@ def keys(out):
             if os.getenv('SELECTIVE') in ('true', 'auto'):
                 try:
                     route_keys(app, repo, tools, out, android)
-                except (ValueError, OSError, IndexError):
+                except (ValueError, OSError, IndexError, subprocess.SubprocessError):
                     print('Route map unavailable. Using normal capture.', file=sys.stderr)
         else:
             print('Inputs include links or unreadable files. Running full capture.', file=sys.stderr)

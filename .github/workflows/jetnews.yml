@@ -89,6 +89,12 @@ jobs:
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
           python3 appgallery/generator/check_performance.py "${{ matrix.sample }}" "samples/${{ matrix.sample == 'Notly' && '.' || matrix.sample }}" "$RUNNER_TEMP/appgallery"
           git -C samples diff --exit-code HEAD
+      - name: Compare automatic Compose discovery with a clean edit
+        if: matrix.sample == 'RouteChecks'
+        run: |
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          python3 appgallery/generator/check_compose_edit.py samples/RouteChecks "$RUNNER_TEMP/appgallery" --auto
+          git -C samples diff --exit-code HEAD
       - name: Compare selective Notly edit with a clean gallery
         if: matrix.sample == 'Notly'
         run: |

@@ -93,7 +93,10 @@ capture records, including text, request traces and debug output.
 
 For Flutter, set `capture-mode: incremental` and `selective: "auto"` under
 `with` and commit `pubspec.lock`. Without a manual map, Screenwalk looks
-for flat, literal GoRoute builders using prefixed imports in the entry file.
+for literal GoRoute builders using prefixed imports in the entry file.
+Nested routes can use relative paths. Editing a parent refreshes its children.
+The pinned Dart parser runs separately from the app and requires Dart 3.9
+or newer. Automatic discovery falls back to full capture if parsing fails.
 
 ```dart
 import 'about.dart' as about;
@@ -133,7 +136,11 @@ the gallery. Check `performance.selective` in the report for route counts.
 Missing or invalid caches, changed route lists, and ambiguous route names
 fall back to normal capture.
 
-For Compose, both selective modes require an explicit map in the Gradle
+For Compose, `selective: "auto"` recognizes simple destinations such as
+`composable("book/{bookId}") { BookScreen() }` with a single no-argument
+composable in a matching BookScreen.kt file in the same package. Shared
+or ambiguous files stay global. An explicit map takes precedence.
+For `selective: "true"`, provide an explicit map in the Gradle
 root. For example, `{"app/src/main/kotlin/demo/Detail.kt":["/detail"]}`.
 Use destination paths from the gallery. Include every dependent destination.
 Only list isolated Kotlin source files or `.screenwalk/scenarios.kt`.
@@ -142,6 +149,18 @@ PNG when the route, shot position, visible text, viewport and theme match.
 Home, popups, empty state and affected destinations render normally.
 Check `performance.selective.reusedPictures` for a hit. A text match alone
 cannot detect styling changes, so leave shared dependencies out of the map.
+
+### Fixed Flutter capture time
+
+Set `capture-time: "2026-12-22T14:00:00Z"` to pin synthetic dates and
+direct `DateTime.now()` calls under the app's lib directory. The instant is
+converted to local time. Use the same runner timezone for repeatable results.
+Leaving the input empty preserves the live clock. Changing it invalidates reuse.
+This requires the Dart parser above. Use a disposable checkout because the
+generator temporarily rewrites Dart sources and restores them on normal exit
+or capture failure. A forced process kill can interrupt restoration.
+Package clocks, constructor tear-offs, timers, Android and the system clock
+remain live.
 
 ### CI performance and regression checks
 

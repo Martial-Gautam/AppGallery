@@ -95,6 +95,10 @@ def discover(app, entry):
                     continue
             edges[file].add(dest)
 
+    return exclusive(edges, seeds, files, entry)
+
+
+def exclusive(edges, seeds, files, entry):
     def reachable(roots):
         seen, pending = set(), list(roots)
         while pending:
@@ -111,3 +115,39 @@ def discover(app, entry):
     shared = reachable((set(files) - owners.keys()) | {entry})
     return {file: sorted(routes) for file, routes in owners.items()
             if file not in shared and len(routes) == 1}
+
+
+def discover_ast(app, entry):
+    from dart_scan import scan
+    package = re.search(r'^name:\s*([\w]+)\s*$', (app/'pubspec.yaml').read_text(), re.M)
+    if not package:
+        return {}
+    files = scan(app)
+    routes = files.get(entry, {}).get('routes', [])
+    if '/' not in routes:
+        return {}
+    edges, seeds = defaultdict(set), defaultdict(set)
+    for file, unit in files.items():
+        if unit['unsafe'] or file != entry and unit['routes']:
+            return {}
+        for directive in unit['imports']:
+            uri = directive['uri']
+            if uri.startswith('package:' + package[1] + '/'):
+                path = Path('lib') / uri.split('/', 1)[1]
+            elif uri.startswith(('dart:', 'package:')):
+                continue
+            else:
+                path = Path(file).parent / uri
+            if path.is_absolute() or ':' in str(path) or '%' in uri:
+                return {}
+            dest = str((app/path).resolve().relative_to(app.resolve()))
+            if dest not in files:
+                return {}
+            owners = directive['owners']
+            if file == entry and len(owners) == 1 and owners[0] != '/':
+                seeds[dest].add(owners[0])
+            else:
+                edges[file].add(dest)
+    # A parent is built underneath all of its children.
+    return {file: sorted(r for r in routes if r == owner or r.startswith(owner + '/'))
+            for file, (owner,) in exclusive(edges, seeds, files, entry).items()}

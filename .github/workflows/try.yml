@@ -21,6 +21,7 @@ jobs:
       SCREENWALK_SCENARIOS: "true"
       FAULT_START: after-login
       ASSET_WAIT_MS: "15"
+      CAPTURE_TIME: "2026-12-22T14:00:00Z"
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -49,9 +50,11 @@ jobs:
           done
       - id: gallery
         uses: ./appgallery
-        with: { app-dir: app/app, publish: "false", fault-start: after-login, scenarios: "true", cache-dependencies: "true", asset-wait-ms: "15" }
+        with: { app-dir: app/app, publish: "false", fault-start: after-login, scenarios: "true", cache-dependencies: "true", asset-wait-ms: "15", capture-time: "2026-12-22T14:00:00Z" }
+      - name: Verify original Flutter sources were restored
+        run: git -C app diff --exit-code HEAD -- app/lib
       - name: Check Flutter capture and archive compatibility
-        run: SCREENWALK_SCENARIOS=false ASSET_WAIT_MS=60 bash appgallery/generator/check_flutter.sh
+        run: CAPTURE_TIME="" SCREENWALK_SCENARIOS=false ASSET_WAIT_MS=60 bash appgallery/generator/check_flutter.sh
       - name: Compare a selective Flutter edit with a clean gallery
         run: bash appgallery/generator/check_selective.sh
       - name: Check Wardline coverage, ZIP and generator time

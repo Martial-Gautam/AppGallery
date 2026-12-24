@@ -156,14 +156,25 @@ while IFS= read -r d; do [ -z "${d// }" ] || defines+=("--dart-define=$d"); done
 export SESSIONS; SESSIONS=$( { echo sample; grep -rhoE 'https://[a-z0-9-]+\.supabase\.co' lib | sed 's|https://||; s|\..*||'; printf '%s\n' "${DEFINES:-}" | grep -oE 'https?://[A-Za-z0-9-]+' | sed 's|.*//||'; } | sort -u | sed 's/.*/sb-&-auth-token/' | tr '\n' ' ')
 
 # Anything the app saves goes to a folder of its own, not the person's home.
-export HOME_FOR_APP; HOME_FOR_APP=$(mktemp -d); trap 'clean; rm -rf "$t" "$HOME_FOR_APP"' EXIT
+export HOME_FOR_APP; HOME_FOR_APP=$(mktemp -d)
+finish_capture() {
+  clean
+  if [ -d "$t/clock/original/lib" ]; then
+    cp -a "$t/clock/original/lib/." lib/ || { echo "::error::Restore sources from $t/clock/original"; exit 1; }
+  fi
+  rm -rf "$t" "$HOME_FOR_APP"
+}
+trap finish_capture EXIT
+if [ -n "${CAPTURE_TIME:-}" ]; then
+  python3 "$here/dart_scan.py" "$CAPTURE_TIME" "$PWD/$t/clock" || stop "Could not prepare capture-time."
+fi
 page() { # page <state> <route> <name> <seconds>
   local h; h=$(mktemp -d -p "$HOME_FOR_APP")
   # Only what is named here reaches the app, so no keys or tokens do.
   python3 "$PERF" measure "$OUT" "${attempt:-discovery}" $ALONE timeout -k 3 "$4" env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
     MIGRATIONS="$MIGRATIONS" FIXTURES="$FIXTURES" OUT="$OUT" APP_NAME="$APP_NAME" FONTS="$FONTS" SESSIONS="$SESSIONS" \
     FLUTTER_TEST=true UNIT_TEST_ASSETS="$UNIT_TEST_ASSETS" PREFS="$PREFS" VIEWS="${VIEWS:-412x915x1}" THEME="${THEME:-}" \
-    TAP_SECONDS="${TAP_SECONDS:-0}" ASSET_WAIT_MS="$ASSET_WAIT_MS" ${LATE:+LATE=1} ROLE="${ROLE:-}" \
+    TAP_SECONDS="${TAP_SECONDS:-0}" ASSET_WAIT_MS="$ASSET_WAIT_MS" CAPTURE_TIME="${CAPTURE_TIME:-}" ${LATE:+LATE=1} ROLE="${ROLE:-}" \
     HOME=$h XDG_DATA_HOME=$h XDG_CONFIG_HOME=$h XDG_CACHE_HOME=$h TMPDIR=$h MODE="$1" ONLY="$2" NAME="$3" "$TESTER" --disable-vm-service --enable-checked-mode \
     --enable-software-rendering --skia-deterministic-rendering --non-interactive \
     --packages="$PACKAGES" \

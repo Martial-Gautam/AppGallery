@@ -43,6 +43,10 @@ class World {
             : (jsonDecode(File(fixtures).readAsStringSync()) as Map)['rows'] as Map<String, dynamic>;
   final Schema schema;
   final DateTime? clock;
+  DateTime get _now {
+    final fixed = Platform.environment['CAPTURE_TIME'] ?? '';
+    return fixed.isEmpty ? clock ?? DateTime.now() : DateTime.parse(fixed);
+  }
   final Map<String, dynamic> saved;
 
   /// What the account's "role" is, for a page that only some may open.
@@ -225,12 +229,12 @@ class World {
       final plain = RegExp('^(created|updated|starts|start|sent|taken|last|joined|posted)').hasMatch(c);
       if (!plain && !must) return null; // deleted_at, cancelled_at, ended_at…
       final days = c.startsWith('start') ? 2 + i : -i;
-      return (clock ?? DateTime.now()).toUtc().add(Duration(days: days, hours: -1)).toIso8601String();
+      return _now.toUtc().add(Duration(days: days, hours: -1)).toIso8601String();
     }
     if (t == 'date') {
       if (c.contains('birth')) return '${1960 + i * 14}-0${i + 1}-15';
       final ahead = RegExp('start|end|due|event|until|expir').hasMatch(c);
-      return '${(clock ?? DateTime.now()).add(Duration(days: ahead ? 4 + i : -30 * (i + 1)))}'.split(' ').first;
+      return '${_now.add(Duration(days: ahead ? 4 + i : -30 * (i + 1)))}'.split(' ').first;
     }
     if (t.startsWith('time')) return '10:00:00';
     if (RegExp('^(int|bigint|smallint|serial)').hasMatch(t)) return 3 + i;

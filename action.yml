@@ -36,8 +36,11 @@ inputs:
     description: "full (default), preview (one Full size, never publishes), or incremental (cache the complete gallery for matching inputs within one UTC day). Use incremental only with synthetic, cacheable data."
     default: full
   selective:
-    description: "Incremental capture only. true uses .screenwalk/routes.json, auto also discovers simple Flutter routes. Caches raw records and screenshots. Synthetic data only."
+    description: "Incremental capture only. true uses .screenwalk/routes.json, auto also discovers eligible Flutter and Compose routes. Caches raw records and screenshots. Synthetic data only."
     default: "false"
+  capture-time:
+    description: "Optional Flutter UTC timestamp for direct DateTime.now() calls and generated dates, e.g. 2025-01-15T12:00:00Z."
+    default: ""
   scenarios:
     description: "Compile trusted .screenwalk scenario files during full and incremental capture."
     default: "false"
@@ -120,6 +123,7 @@ runs:
         MODULE: ${{ inputs.module }}
         CACHE_DEPS: ${{ inputs.cache-dependencies }}
         SELECTIVE: ${{ inputs.selective }}
+        CAPTURE_TIME: ${{ inputs.capture-time }}
         ASSET_WAIT_MS: ${{ inputs.asset-wait-ms }}
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}
         FAULT_START: ${{ inputs.fault-start }}
@@ -191,6 +195,7 @@ runs:
         MODULE: ${{ inputs.module }}
         CAPTURE_MODE: ${{ inputs.capture-mode }}
         REUSE_KEY: ${{ steps.keys.outputs.reuse }}
+        CAPTURE_TIME: ${{ inputs.capture-time }}
         ROUTE_FAMILY: ${{ steps.keys.outputs.routes }}
         ASSET_WAIT_MS: ${{ inputs.asset-wait-ms }}
         SCREENWALK_SCENARIOS: ${{ inputs.scenarios }}

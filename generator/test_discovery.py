@@ -1,8 +1,10 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from discovery import discover
+from discovery import discover, discover_ast
+from kotlin_routes import discover as compose
 from compose_reuse import dependencies
 
 
@@ -53,3 +55,28 @@ final routes = [
             path.write_text(bad)
             with self.assertRaises(ValueError):
                 dependencies(self.app)
+
+    @patch('dart_scan.scan')
+    def test_parent_invalidation(self, scan):
+        scan.return_value = {
+            'lib/main.dart': dict(unsafe=False, routes=['/', '/a', '/a/b', '/aa'],
+                                  imports=[dict(uri='page.dart', owners=['/a'])]),
+            'lib/page.dart': dict(unsafe=False, routes=[], imports=[]),
+        }
+        self.assertEqual(discover_ast(self.app, 'lib/main.dart'), {'lib/page.dart': ['/a', '/a/b']})
+        scan.return_value['lib/main.dart']['unsafe'] = True
+        self.assertEqual(discover_ast(self.app, 'lib/main.dart'), {})
+
+    def test_compose_route(self):
+        source = self.app/'app/src/main/java'
+        source.mkdir(parents=True)
+        file = source/'BookScreen.kt'
+        file.write_text('package demo\nimport androidx.compose.runtime.Composable\n'
+                        '@Composable fun BookScreen() { Text("Book") }')
+        graph = source/'Graph.kt'
+        code = 'package demo\ncomposable("book/{id}") { BookScreen() }'
+        graph.write_text(code)
+        self.assertEqual(compose(self.app), {'app/src/main/java/BookScreen.kt':['/book']})
+        for extra in ['\nBookScreen()', '\ncomposable("also") { BookScreen() }']:
+            graph.write_text(code + extra)
+            self.assertEqual(compose(self.app), {})
