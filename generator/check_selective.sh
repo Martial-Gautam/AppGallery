@@ -68,6 +68,8 @@ assert perf('partial')['selective'] == dict(reusedRoutes=2, refreshedRoutes=1)
 assert perf('partial')['stages']['capture']['calls'] < perf('clean')['stages']['capture']['calls']
 with zipfile.ZipFile(root/'before/gallery.zip') as a, zipfile.ZipFile(root/'partial/gallery.zip') as b, zipfile.ZipFile(root/'clean/gallery.zip') as c:
     assert set(b.namelist()) == set(c.namelist())
+    assert 'shots/full_light/root@412x915x1.png' in b.namelist()
+    assert 'shots/full/root@412x915x1.png' in b.namelist()
     assert all(b.read(f) == c.read(f) for f in c.namelist())
     assert any(a.read(f) != b.read(f) for f in b.namelist() if '/about.info@' in f)
     print('Selective edit matches a clean gallery, including all pictures and popups')

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """pack.py <out dir> <app dir> [start epoch] [--android] — build gallery.zip and report.json."""
-import collections, hashlib, json, pathlib, re, sys, time, zipfile
+import collections, hashlib, json, os, pathlib, re, sys, time, zipfile
 from capture import read, slug
 from score import score
 
@@ -76,7 +76,10 @@ def main(out, app, started=None, *, android=False):
     # An app that looks the same in light and dark has one theme: name it by its brightness.
     good = [p for p in paths if 'shots' in data.get(('full', p), {}) and 'shots' in data.get(('full_light', p), {})]
     same = sum(digest('full', data['full', p]['shots'][0]) == digest('full_light', data['full_light', p]['shots'][0]) for p in good)
-    one_theme = bool(good) and same > len(good) * 0.8
+    # Fixed-time comparisons need a stable set of device configurations.
+    # Similar primary pages can still have distinct popups in light mode.
+    keep_variants = not android and bool(os.getenv('CAPTURE_TIME'))
+    one_theme = not keep_variants and bool(good) and same > len(good) * 0.8
     bright = sum(data['full', p]['shots'][0]['bright'] for p in good) / len(good) if good else 0
     themes = {'': 'Light' if one_theme and bright > 0.5 else 'Dark', '_light': 'Light'}
     if one_theme: runs = [r for r in runs if not r[2]]

@@ -157,6 +157,8 @@ direct `DateTime.now()` calls and `DateTime.now` function references under
 the app's lib directory. The instant is
 converted to local time. Use the same runner timezone for repeatable results.
 Leaving the input empty preserves the live clock. Changing it invalidates reuse.
+Fixed-time captures retain both requested device brightness settings even
+when screens look identical. The theme labels describe the device setting.
 This requires the Dart parser above. Use a disposable checkout because the
 generator temporarily rewrites Dart sources and restores them on normal exit
 or capture failure. A forced process kill can interrupt restoration.
