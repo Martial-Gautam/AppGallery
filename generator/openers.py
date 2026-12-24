@@ -142,7 +142,7 @@ class Maker:
         if deep > 5: raise Cannot(t)
         if t in self.code.typedefs: return self.value(self.code.typedefs[t], name, deep)
         simple = {'String': f"sample.text('{name}')", 'int': f"sample.number('{name}')", 'double': '1.0', 'num': '1', 'bool': 'true', 'Object': f"sample.text('{name}')",
-                  'dynamic': 'null', 'DateTime': 'DateTime.now()', 'Duration': 'const Duration(seconds: 3)', 'BuildContext': 'context', 'Widget': 'const SizedBox()',
+                  'dynamic': 'null', 'DateTime': 'sample.now()' if os.getenv('CAPTURE_TIME') else 'DateTime.now()', 'Duration': 'const Duration(seconds: 3)', 'BuildContext': 'context', 'Widget': 'const SizedBox()',
                   'Color': 'const Color(0xff888888)', 'IconData': 'Icons.star', 'Uri': "Uri.parse('https://example.com')", 'Rect': 'const Rect.fromLTWH(20, 300, 200, 60)',
                   'Offset': 'const Offset(200, 300)', 'Size': 'const Size(200, 200)', 'ScrollController': 'ScrollController()', 'TextEditingController': 'TextEditingController()',
                   'FocusNode': 'FocusNode()', 'PageController': 'PageController()', 'VoidCallback': '() {}', 'WidgetBuilder': '(_) => const SizedBox()', 'AsyncCallback': '() async {}', 'Uint8List': 'sample.picture',

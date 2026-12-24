@@ -59,11 +59,16 @@ class Sample {
     }
   }
 
+  DateTime now() {
+    final fixed = Platform.environment['CAPTURE_TIME'] ?? '';
+    return fixed.isEmpty ? DateTime.now() : DateTime.parse(fixed).toLocal();
+  }
+
   String text(String name) {
     final words = _snake(name);
     if (words == 'id' || words.endsWith('_id')) return '${_row(words.replaceFirst(RegExp('_?id\$'), ''))?['id'] ?? fakeId(2)}';
     if (words.contains('initial')) return 'PN';
-    if (RegExp('date|_at\$|^at\$|day').hasMatch(words)) return DateTime.now().toIso8601String();
+    if (RegExp('date|_at\$|^at\$|day').hasMatch(words)) return now().toIso8601String();
     return '${world.value('', words, 1, type: 'text') ?? 'Sample'}';
   }
 

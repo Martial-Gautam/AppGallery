@@ -153,13 +153,14 @@ cannot detect styling changes, so leave shared dependencies out of the map.
 ### Fixed Flutter capture time
 
 Set `capture-time: "2026-12-22T14:00:00Z"` to pin synthetic dates and
-direct `DateTime.now()` calls under the app's lib directory. The instant is
+direct `DateTime.now()` calls and `DateTime.now` function references under
+the app's lib directory. The instant is
 converted to local time. Use the same runner timezone for repeatable results.
 Leaving the input empty preserves the live clock. Changing it invalidates reuse.
 This requires the Dart parser above. Use a disposable checkout because the
 generator temporarily rewrites Dart sources and restores them on normal exit
 or capture failure. A forced process kill can interrupt restoration.
-Package clocks, constructor tear-offs, timers, Android and the system clock
+Package clocks, aliased imports, timers, Android and the system clock
 remain live.
 
 ### CI performance and regression checks

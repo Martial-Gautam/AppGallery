@@ -39,7 +39,7 @@ inputs:
     description: "Incremental capture only. true uses .screenwalk/routes.json, auto also discovers eligible Flutter and Compose routes. Caches raw records and screenshots. Synthetic data only."
     default: "false"
   capture-time:
-    description: "Optional Flutter UTC timestamp for direct DateTime.now() calls and generated dates, e.g. 2025-01-15T12:00:00Z."
+    description: "Optional Flutter UTC timestamp for DateTime.now calls, function references and generated dates, e.g. 2025-01-15T12:00:00Z."
     default: ""
   scenarios:
     description: "Compile trusted .screenwalk scenario files during full and incremental capture."

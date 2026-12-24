@@ -48,6 +48,14 @@ class Scan extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (node.prefix.name == 'DateTime' && node.identifier.name == 'now') {
+      clocks.add(node);
+    }
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
   void visitMethodInvocation(MethodInvocation node) {
     call(
       node,
@@ -105,9 +113,11 @@ class Scan extends RecursiveAstVisitor<void> {
 void main(List<String> args) {
   final result = <String, Object?>{};
   final clock = args.isEmpty ? null : DateTime.parse(args[0]).toUtc();
-  for (final file in Directory(
+  final sources = Directory(
     'lib',
-  ).listSync(recursive: true, followLinks: false).whereType<File>()) {
+  ).listSync(recursive: true, followLinks: false);
+  var index = 0;
+  for (final file in sources.whereType<File>()) {
     if (!file.path.endsWith('.dart')) continue;
     var text = file.readAsStringSync();
     final parsed = parseString(content: text, path: file.path);
@@ -118,11 +128,18 @@ void main(List<String> args) {
     if (clock == null) {
       result[file.path] = scan.describe(parsed.unit);
     } else if (scan.clocks.isNotEmpty) {
+      final fixed =
+          'DateTime.fromMillisecondsSinceEpoch(${clock.millisecondsSinceEpoch}, isUtc: true).toLocal()';
+      // Top-level function references work in const expressions, too.
+      final helper = '_screenwalkFixedNow${index++}';
+      if (scan.clocks.any((node) => node is PrefixedIdentifier)) {
+        text += '\nDateTime $helper() => $fixed;\n';
+      }
       for (final node in scan.clocks.reversed) {
         text = text.replaceRange(
           node.offset,
           node.end,
-          'DateTime.fromMillisecondsSinceEpoch(${clock.millisecondsSinceEpoch}, isUtc: true).toLocal()',
+          node is PrefixedIdentifier ? helper : fixed,
         );
       }
       final dest = File('${args[1]}/${file.path}');

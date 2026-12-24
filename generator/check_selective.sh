@@ -25,11 +25,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'about.dart' as about;
 
+const DateTime Function() clock = DateTime.now;
 void main() => runApp(MaterialApp.router(routerConfig: GoRouter(routes: [
   GoRoute(path: '/', builder: (context, state) => Scaffold(
     body: Center(child: TextButton(
       onPressed: () => showDialog(context: context, builder: (_) => const AlertDialog(title: Text('Hello'))),
-      child: Text('Open ${DateTime.now().toUtc().toIso8601String()}'),
+      child: Text(clock() == DateTime.now() ? 'Open ${clock().toUtc().toIso8601String()}' : 'Clock mismatch'),
     )),
   )),
   GoRoute(path: '/about', builder: (_, __) => const Scaffold(body: Center(child: Text('About'))), routes: [
