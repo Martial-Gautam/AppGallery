@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
+from check_performance import check_builds, compare_builds
 from performance import budget, finish
 from reuse import dependency_key, digest, fingerprint, restore, store
 
@@ -81,6 +82,35 @@ class PerformanceTests(unittest.TestCase):
             store(self.out, self.cache, self.key())
             (self.cache / name).write_bytes(b'broken')
             self.assertFalse(restore(self.hit, self.cache, self.key()))
+
+    def test_independent_gallery_comparison(self):
+        self.archive()
+        first = self.out / 'gallery.zip'
+        second = self.out / 'rebuilt.zip'
+        check_builds(compare_builds(first, first), fixed_time=True)
+        second.write_bytes(first.read_bytes())
+        with zipfile.ZipFile(second, 'a') as archive:
+            archive.comment = b'changed metadata'
+        result = compare_builds(first, second)
+        self.assertEqual(result['identicalPictures'], 1)
+        check_builds(result, fixed_time=False)
+        with self.assertRaisesRegex(ValueError, 'ZIP differs'):
+            check_builds(result, fixed_time=True)
+        with zipfile.ZipFile(first) as original, zipfile.ZipFile(second, 'w') as rebuilt:
+            rebuilt.writestr('gallery.json', original.read('gallery.json'))
+            rebuilt.writestr('a.png', b'changed pixels')
+        result = compare_builds(first, second)
+        self.assertEqual(result['changedPictures'], ['a.png'])
+        with self.assertRaisesRegex(ValueError, 'PNGs differ'):
+            check_builds(result, fixed_time=True)
+        with zipfile.ZipFile(second, 'w') as rebuilt:
+            rebuilt.writestr('gallery.json', '{}')
+            rebuilt.writestr('b.png', b'fixture')
+        result = compare_builds(first, second)
+        self.assertEqual(result['missingPictures'], ['a.png'])
+        self.assertEqual(result['addedPictures'], ['b.png'])
+        with self.assertRaisesRegex(ValueError, 'manifest'):
+            check_builds(result, fixed_time=False)
 
     def test_partial_and_preview_are_not_cached(self):
         self.archive(partial=1)

@@ -159,6 +159,9 @@ converted to local time. Use the same runner timezone for repeatable results.
 Leaving the input empty preserves the live clock. Changing it invalidates reuse.
 Fixed-time captures retain both requested device brightness settings even
 when screens look identical. The theme labels describe the device setting.
+These captures write images in sorted order and use a constant ZIP timestamp.
+Identical content on the same toolchain can therefore produce identical ZIPs.
+Animations, random data and external clocks can still change pixels.
 This requires the Dart parser above. Use a disposable checkout because the
 generator temporarily rewrites Dart sources and restores them on normal exit
 or capture failure. A forced process kill can interrupt restoration.
@@ -188,13 +191,15 @@ runs. This option is independent of incremental gallery reuse.
 
 The reference workflows compare every screenshot with the Phase 10
 fixtures from commit `4e05fb7`. Missing files, changed dimensions or variant
-mappings, and Android PNG changes fail CI. Wardline displays the current
-time, so review its changed PNG list in `comparison.json`. These checks
+mappings, and Android PNG changes fail CI. Wardline uses a fixed time now.
+Review differences from the older live-clock images in `comparison.json`. These checks
 apply only to the six pinned samples.
 
 Dispatch either reference workflow or include `[benchmark]` in a push
 commit message to compare the initial capture with a warm rebuild and
-verified ZIP replay. Inspect `benchmark.json` for measurements. Flutter's
+verified ZIP replay. The Wardline benchmark requires identical fixed-time
+ZIPs before checking replay. Inspect `benchmark.json` for timings, changed,
+added or missing PNG paths, and manifest and ZIP equality. Flutter's
 `elapsedSeconds` measures wall time by state and compression. Parallel
 worker times overlap, so their sum can exceed the elapsed time.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """pack.py <out dir> <app dir> [start epoch] [--android] — build gallery.zip and report.json."""
-import collections, hashlib, json, os, pathlib, re, sys, time, zipfile
+import collections, hashlib, json, os, pathlib, re, shutil, sys, time, zipfile
 from capture import read, slug
 from score import score
 
@@ -78,8 +78,8 @@ def main(out, app, started=None, *, android=False):
     same = sum(digest('full', data['full', p]['shots'][0]) == digest('full_light', data['full_light', p]['shots'][0]) for p in good)
     # Fixed-time comparisons need a stable set of device configurations.
     # Similar primary pages can still have distinct popups in light mode.
-    keep_variants = not android and bool(os.getenv('CAPTURE_TIME'))
-    one_theme = not keep_variants and bool(good) and same > len(good) * 0.8
+    fixed_time = not android and bool(os.getenv('CAPTURE_TIME'))
+    one_theme = not fixed_time and bool(good) and same > len(good) * 0.8
     bright = sum(data['full', p]['shots'][0]['bright'] for p in good) / len(good) if good else 0
     themes = {'': 'Light' if one_theme and bright > 0.5 else 'Dark', '_light': 'Light'}
     if one_theme: runs = [r for r in runs if not r[2]]
@@ -200,9 +200,16 @@ def main(out, app, started=None, *, android=False):
     def write(screens):
         used = {s['file'] for x in screens for s in x['shots']}
         with zipfile.ZipFile(target, 'w') as z:
-            z.writestr('gallery.json', json.dumps(dict(app=metadata,
+            # ZipInfo uses the ZIP epoch, independent of filesystem times and timezone.
+            manifest = zipfile.ZipInfo('gallery.json') if fixed_time else 'gallery.json'
+            z.writestr(manifest, json.dumps(dict(app=metadata,
                        screens=screens, coverage=dict(rendered=len(pages), needsHelp=help_)), indent=1), zipfile.ZIP_DEFLATED)
-            for name in used: z.write(files[name], name)
+            for name in sorted(used) if fixed_time else used:
+                if fixed_time:
+                    with files[name].open('rb') as source, z.open(zipfile.ZipInfo(name), 'w') as dest:
+                        shutil.copyfileobj(source, dest)
+                else:
+                    z.write(files[name], name)
         return len(used)
     pictures = write(pages + pops)
     reduced = target.stat().st_size > LIMIT

@@ -66,6 +66,7 @@ def perf(name):
     return json.loads((root/name/'report.json').read_text())['performance']
 assert perf('partial')['selective'] == dict(reusedRoutes=2, refreshedRoutes=1)
 assert perf('partial')['stages']['capture']['calls'] < perf('clean')['stages']['capture']['calls']
+assert (root/'partial/gallery.zip').read_bytes() == (root/'clean/gallery.zip').read_bytes()
 with zipfile.ZipFile(root/'before/gallery.zip') as a, zipfile.ZipFile(root/'partial/gallery.zip') as b, zipfile.ZipFile(root/'clean/gallery.zip') as c:
     assert set(b.namelist()) == set(c.namelist())
     assert 'shots/full_light/root@412x915x1.png' in b.namelist()
